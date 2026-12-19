@@ -241,6 +241,7 @@ window.__ModuleLoader__.load({
       const [liveMeta, setLiveMeta] = React.useState({ checkIntervalSec: 60, recordMaxMinutes: 360, outDir: '' })
       const [picker, setPicker] = React.useState(null)
       const [fsMeta, setFsMeta] = React.useState({ defaultDir: '', workDir: '' })
+      const [wakeInfo, setWakeInfo] = React.useState(null)
       const dirtyRef = React.useRef(false)
 
       // ── 消息监听（后台定时对比评论数）──
@@ -305,6 +306,21 @@ window.__ModuleLoader__.load({
         return j
       }
 
+      async function loadWakeInfo() {
+        try {
+          const r = await fetch('/acfun_momo/session')
+          const j = await r.json()
+          if (j.ok) setWakeInfo(j)
+        } catch {}
+      }
+      async function bindAutoSession() {
+        if (!wakeInfo || !wakeInfo.auto) return
+        update('proactive.sessionId', wakeInfo.auto)
+        try {
+          const j = await fetch('/acfun_momo/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId: wakeInfo.auto }) }).then((x) => x.json())
+          if (j.ok) setWakeInfo(j)
+        } catch {}
+      }
       async function liveCall(body) {
         const r = await fetch('/acfun_momo/live', {
           method: body ? 'POST' : 'GET',
@@ -482,6 +498,7 @@ window.__ModuleLoader__.load({
         loadWatch()
         loadLive()
         loadFsMeta()
+        loadWakeInfo()
       }, [])
 
       async function logoutAccount(acc) {
@@ -954,6 +971,21 @@ window.__ModuleLoader__.load({
               label: '自己叫醒会话（插件内置）',
             }),
           ),
+          h(Field, {
+            label: '绑定唤醒会话（session id，留空 = 自动）',
+            value: settings.proactive?.sessionId,
+            onChange: (v) => update('proactive.sessionId', v),
+            placeholder: '留空 = 用 trigger.json 的 target 或最近调用工具的会话',
+          }),
+          wakeInfo
+            ? h('div', { style: { fontSize: 12, opacity: 0.72, margin: '0 0 10px', lineHeight: 1.7 } },
+                h('div', null, '当前生效：' + (wakeInfo.effective || '（还没有绑定的会话）')),
+                wakeInfo.auto ? h('div', null, '最近调用工具的会话：' + wakeInfo.auto) : null,
+                wakeInfo.auto && wakeInfo.auto !== wakeInfo.bound
+                  ? h('button', { type: 'button', onClick: bindAutoSession, style: favSmallBtn }, '绑定这个会话')
+                  : null,
+              )
+            : null,
           h(Field, {
             label: '巡逻状态文件（巡逻记住看过哪些通知/评论）',
             value: settings.patrol?.statePath,

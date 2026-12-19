@@ -799,6 +799,37 @@ export function apply(ctx, config) {
     )
   })
 
+  // 设置页的会话绑定：查当前生效的唤醒会话 / 绑定 / 解绑
+  ctx.inject(['webServer'], (webCtx) => {
+    webCtx.effect(() =>
+      webCtx.webServer.register({
+        kind: 'exact',
+        path: '/acfun_momo/session',
+        handler: async (req, res) => {
+          try {
+            const readAuto = () => {
+              try { return JSON.parse(readFileSync(join(DATA_DIR, 'wake-target.json'), 'utf8')).sessionId || '' } catch { return '' }
+            }
+            if (req.method === 'GET') {
+              sendJson(res, 200, { ok: true, bound: String((getSettings().proactive || {}).sessionId || ''), auto: readAuto(), effective: wakeSessionId() })
+              return
+            }
+            if (req.method === 'POST') {
+              const body = await readJsonBody(req)
+              const sid = String(body.sessionId || '').trim()
+              saveSettings(setPath(getSettings(), 'proactive.sessionId', sid), configPath)
+              sendJson(res, 200, { ok: true, bound: sid, auto: readAuto(), effective: wakeSessionId() })
+              return
+            }
+            sendJson(res, 405, { ok: false, error: 'method not allowed' })
+          } catch (error) {
+            sendJson(res, 400, { ok: false, error: String(error?.message || error) })
+          }
+        },
+      }),
+    )
+  })
+
   // 设置页的收藏夹管理：list / create / rename / delete（走网页 API，不用手机）
   ctx.inject(['webServer'], (webCtx) => {
     webCtx.effect(() =>
@@ -5255,6 +5286,12 @@ export function apply(ctx, config) {
   // 同步给 proactive 后由它叫醒我；下次没有新评论就删掉。
   // ── 插件内置 proactive：直接调 DSH agents 服务叫醒会话 ──
   function wakeSessionId() {
+    // 1) 插件设置里绑定的会话（设置页「绑定唤醒会话」）
+    try {
+      const bound = String((getSettings().proactive || {}).sessionId || '').trim()
+      if (bound) return bound
+    } catch {}
+    // 2) trigger.json 的 target.session_id
     try {
       const rules = readRules()
       const t = rules && rules.target && rules.target.session_id
