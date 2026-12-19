@@ -253,7 +253,13 @@ export function apply(ctx, config) {
         const prev = readWatchState()
         const sig = (x) => String(x.user || '') + '|' + String(x.content || '')
         const keys = list.map(sig)
-        const seen = new Set(Array.isArray(prev.dmKeys) ? prev.dmKeys : [])
+        if (!Array.isArray(prev.dmKeys)) {
+          // 刚装上插件（没有基线）：现有私信只当基线，不报旧的
+          const now = readWatchState()
+          writeWatchState({ ...now, dmKeys: keys, newDms: [], dmAt: Date.now(), dmScanCount: list.length })
+          return { freshDms: [] }
+        }
+        const seen = new Set(prev.dmKeys)
         const raw = list.filter((x) => !seen.has(sig(x)))
         const pendingAll = (Array.isArray(prev.dmPendingSent) ? prev.dmPendingSent : []).filter((p) => Date.now() - (p.at || 0) < 30 * 60_000)
         const used = new Set()
