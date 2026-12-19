@@ -167,7 +167,7 @@ google-chrome --headless=new --no-sandbox --disable-gpu \
 2. **连手机**（可选）：设置页「手机」连接，或 `acfun_config action=set path=mobile.deviceSerial value=<serial>`。
 3. **CDP 端口**（可选）：默认 9344，不对就 `acfun_config action=set path=web.cdpPort value=<端口>`。
 
-账号槽位：`self` 主账号，`master` 副账号。不写死任何 uid / 昵称，登录后从接口读。
+账号只有一个：登录后 cookie 存在 `data/secrets/cookie.txt`；账号资料和插件配置都在 `data/accounts/<uid>.json`（每个 uid 一个文件，切换账号互不影响）。`master` 槽位已移除，主人 uid 只在设置里记个备注、不用登录。
 
 ## 注意
 

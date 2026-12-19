@@ -463,7 +463,7 @@ window.__ModuleLoader__.load({
 
       async function refreshLogins() {
         const out = {}
-        for (const acc of ['self', 'master']) {
+        for (const acc of ['self']) {
           try {
             const r = await fetch(API_LOGIN, {
               method: 'POST',
@@ -502,7 +502,7 @@ window.__ModuleLoader__.load({
       }, [])
 
       async function logoutAccount(acc) {
-        if (!window.confirm((acc === 'master' ? '副账号' : '主账号') + ' 退出登录？会删掉本地保存的 cookie。')) return
+        if (!window.confirm('退出登录？会删掉本地保存的 cookie 和这个账号的配置。')) return
         setQr(null)
         try {
           const r = await fetch(API_LOGIN, {
@@ -860,7 +860,7 @@ window.__ModuleLoader__.load({
 
         h('div', { style: groupStyle },
           h(SectionTitle, null, '账号'),
-          renderLoginCard('self', '主账号（本鱼号）'),
+          renderLoginCard('self', '当前登录账号'),
           h(Field, {
             label: '主人 A 站 uid（只记 id，不用登录）',
             value: settings.accounts?.masterUid,

@@ -31,6 +31,7 @@ import {
   cookiePathFor,
   getPath,
   loadSettings,
+  currentConfigPath,
   mergeSettings,
   saveSettings,
   setPath,
@@ -97,15 +98,14 @@ function sendJson(res, status, body) {
 
 function flatConfig(settings) {
   return {
-    selfCookiePath: cookiePathFor('self'),
-    masterCookiePath: cookiePathFor('master'),
+    cookiePath: cookiePathFor(),
     logPath: settings.logPath,
     minCommentGapSeconds: settings.comment?.minGapSeconds,
     maxAgeDays: settings.comment?.maxAgeDays,
   }
 }
 
-const ACCOUNT_DESC = '账号：self = 主账号，master = 副账号（可选）。默认 self。'
+const ACCOUNT_DESC = '账号：只有一个登录账号（self）；master 已移除。'
 const SOURCE_TYPE_DESC = '内容类型：1 = 视频，3 = 文章，4 = 动态（也认 video / article / moment）。'
 
 function formatTime(ms) {
@@ -150,8 +150,8 @@ function requireSourceType(value) {
 }
 
 export function apply(ctx, config) {
-  const configPath = config?.configPath || DEFAULT_CONFIG_PATH
-  const getSettings = () => loadSettings(configPath)
+  const configPathNow = () => config?.configPath || currentConfigPath()
+  const getSettings = () => loadSettings(configPathNow())
   const client = createClient(() => flatConfig(getSettings()))
   const mobile = createMobile(getSettings)
   const editor = createEditor(getSettings)
@@ -526,7 +526,7 @@ export function apply(ctx, config) {
             }
             if (req.method === 'POST') {
               const patch = await readJsonBody(req)
-              const saved = saveSettings(mergeSettings(getSettings(), patch), configPath)
+              const saved = saveSettings(mergeSettings(getSettings(), patch), configPathNow())
               sendJson(res, 200, { ok: true, settings: relativizeSettings(saved) })
               return
             }
@@ -552,7 +552,7 @@ export function apply(ctx, config) {
               return
             }
             const body = await readJsonBody(req)
-            const account = body.account === 'master' ? 'master' : 'self'
+            const account = 'self'
             const action = body.action || 'status'
             if (action === 'qr_start') {
               const r = await login.qrStart({ account })
@@ -621,7 +621,7 @@ export function apply(ctx, config) {
               mode: body.mode === 'wifi' ? 'wifi' : 'usb',
               address: body.address,
             })
-            saveSettings(setPath(getSettings(), 'mobile.deviceSerial', info.serial), configPath)
+            saveSettings(setPath(getSettings(), 'mobile.deviceSerial', info.serial), configPathNow())
             sendJson(res, 200, { ok: true, device: info })
           } catch (error) {
             sendJson(res, 400, { ok: false, error: String(error?.message || error) })
@@ -665,7 +665,7 @@ export function apply(ctx, config) {
               return
             }
             if (action === 'on' || action === 'off') {
-              saveSettings(setPath(getSettings(), 'watch.enabled', action === 'on'), configPath)
+              saveSettings(setPath(getSettings(), 'watch.enabled', action === 'on'), configPathNow())
               sendJson(res, 200, { ok: true, enabled: action === 'on' })
               return
             }
@@ -817,7 +817,7 @@ export function apply(ctx, config) {
             if (req.method === 'POST') {
               const body = await readJsonBody(req)
               const sid = String(body.sessionId || '').trim()
-              saveSettings(setPath(getSettings(), 'proactive.sessionId', sid), configPath)
+              saveSettings(setPath(getSettings(), 'proactive.sessionId', sid), configPathNow())
               sendJson(res, 200, { ok: true, bound: sid, auto: readAuto(), effective: wakeSessionId() })
               return
             }
@@ -884,7 +884,7 @@ export function apply(ctx, config) {
       ACCOUNT_DESC,
     parameters: {
       type: 'object',
-      properties: { account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC } },
+      properties: { account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC } },
       additionalProperties: false,
     },
     output: {
@@ -911,7 +911,7 @@ export function apply(ctx, config) {
       },
       render(args, value) {
         if (!value.ok) return renderError(value)
-        const who = value.account === 'master' ? 'master' : 'self'
+        const who = 'self'
         return text(
           [
             `${who} · ${value.userName}（uid ${value.uid}）`,
@@ -923,7 +923,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       return run(async () => {
         const status = await client.accountStatus(account, exec.signal)
         return {
@@ -956,7 +956,7 @@ export function apply(ctx, config) {
     parameters: {
       type: 'object',
       properties: {
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
         via: { type: 'string', enum: ['auto', 'mobile', 'web'], description: '签到方式，默认 auto' },
       },
       additionalProperties: false,
@@ -983,7 +983,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       return run(async () => {
         const done = await signinFlow({ account, via: args.via, signal: exec.signal })
         client.log(`✅ 签到（${done.via === 'mobile' ? '手机 App' : '网页'}）→ ${done.ok ? '成功' : done.error || done.message}`)
@@ -1002,7 +1002,7 @@ export function apply(ctx, config) {
     parameters: {
       type: 'object',
       properties: {
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
         tab: { type: 'string', enum: ['video', 'article', 'moment'], description: '动态类型，默认 video' },
         limit: { type: 'number', description: '最多几条，默认 10' },
       },
@@ -1050,7 +1050,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       return run(async () => {
         const data = await client.feeds({ tab: args.tab, limit: args.limit ?? 10 }, exec.signal)
         return { ok: true, tab: data.tab, items: data.items }
@@ -1068,7 +1068,7 @@ export function apply(ctx, config) {
       properties: {
         sourceId: { type: 'string', description: '视频 id、文章 id，或动态 id（动态是 app 里那条，形如 5166004）' },
         sourceType: { type: 'string', description: SOURCE_TYPE_DESC },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
         page: { type: 'number', description: '页码，默认 1' },
         minLikes: { type: 'number', description: '只留至少这么多赞的，默认 0' },
         includeSub: { type: 'boolean', description: '是否带上楼中楼，默认 true' },
@@ -1147,7 +1147,7 @@ export function apply(ctx, config) {
       type: 'object',
       properties: {
         limit: { type: 'number', description: '最多几条，默认 20' },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
       },
       additionalProperties: false,
     },
@@ -1195,7 +1195,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       return run(async () => {
         const items = await client.atMine({ account, limit: args.limit ?? 20, signal: exec.signal })
         return { ok: true, count: items.length, items }
@@ -1271,7 +1271,7 @@ export function apply(ctx, config) {
         noEmote: { type: 'boolean', description: 'true = 明确不带表情（正文里手写的标记也保留，只不加新的）' },
         commentId: { type: 'string', description: '要回复的楼层 id；发根评论不传或传 root' },
         repliedUser: { type: 'string', description: '回复的是谁（标记该用户的通知为已回，可选）' },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
         forceAge: { type: 'boolean', description: '跳过防挖坟检查（comment.maxAgeDays），默认 false。用户明确要求才用' },
       },
       required: ['sourceId', 'sourceType', 'content'],
@@ -1314,7 +1314,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       const sourceType = requireSourceType(args.sourceType)
       return run(async () => {
         // 表情包：传名字/id 就自动拼 [emot=acfun,<id>/] 到正文末尾
@@ -1380,7 +1380,7 @@ export function apply(ctx, config) {
         sourceId: { type: 'string', description: '视频 id 或文章 id' },
         sourceType: { type: 'string', description: SOURCE_TYPE_DESC },
         commentId: { type: 'string', description: '要删的评论 id' },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
       },
       required: ['sourceId', 'sourceType', 'commentId'],
       additionalProperties: false,
@@ -1404,7 +1404,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       const sourceType = requireSourceType(args.sourceType)
       return run(async () => {
         // 删根评论会连带把楼中楼一起删掉（2026-12-18 实测）；先数一下要顺带删几条
@@ -1431,7 +1431,7 @@ export function apply(ctx, config) {
         sourceType: { type: 'string', description: SOURCE_TYPE_DESC },
         commentId: { type: 'string', description: '评论 id' },
         action: { type: 'string', enum: ['add', 'delete'], description: 'add = 点赞，delete = 取消，默认 add' },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
       },
       required: ['sourceId', 'sourceType', 'commentId'],
       additionalProperties: false,
@@ -1454,7 +1454,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       const sourceType = requireSourceType(args.sourceType)
       const action = args.action === 'delete' ? 'delete' : 'add'
       return run(async () => {
@@ -1477,7 +1477,7 @@ export function apply(ctx, config) {
         id: { type: 'string', description: '视频 id、文章 id 或动态 id' },
         type: { type: 'string', enum: ['video', 'article', 'moment'], description: '内容类型，默认 video' },
         action: { type: 'string', enum: ['add', 'delete'], description: 'add = 点赞，delete = 取消，默认 add' },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
       },
       required: ['id'],
       additionalProperties: false,
@@ -1506,7 +1506,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       const type = args.type === 'article' ? 'article' : args.type === 'moment' ? 'moment' : 'video'
       const action = args.action === 'delete' ? 'delete' : 'add'
       return run(async () => {
@@ -1563,7 +1563,7 @@ export function apply(ctx, config) {
         type: { type: 'string', enum: ['video', 'article'], description: '内容类型，默认 video' },
         action: { type: 'string', enum: ['add', 'remove'], description: 'add = 收藏，remove = 取消，默认 add' },
         folderId: { type: 'string', description: '视频收藏夹 id；不传用默认收藏夹' },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
       },
       required: ['id'],
       additionalProperties: false,
@@ -1594,7 +1594,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       const type = args.type === 'article' ? 'article' : 'video'
       const action = args.action === 'remove' ? 'remove' : 'add'
       return run(async () => {
@@ -1826,7 +1826,7 @@ export function apply(ctx, config) {
         title: { type: 'string', description: 'record 用：稿件标题（可选）' },
         limit: { type: 'number', description: 'top / list 的条数，默认 15 / 30' },
         dryRun: { type: 'boolean', description: 'return 用：true 只列要投的，不真投' },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
       },
       additionalProperties: false,
     },
@@ -1911,7 +1911,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       const action = args.action || (args.id ? 'throw' : 'summary')
       return run(async () => {
         if (action === 'return') {
@@ -2021,13 +2021,12 @@ export function apply(ctx, config) {
     name: 'acfun_follow',
     description:
       '关注 A 站用户。走 relation/follow 接口（kuaishouzt 的 interact 关注是假成功，别用）。' +
-      ACCOUNT_DESC +
-      ' master 号关注陌生人属于主动社交，先确认。',
+      ACCOUNT_DESC,
     parameters: {
       type: 'object',
       properties: {
         uid: { type: 'string', description: '对方 uid' },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
       },
       required: ['uid'],
       additionalProperties: false,
@@ -2056,7 +2055,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       return run(async () => {
         // 已经关注了就别再点（2026-12-18 实测：重复点会被当成「没生效」）
         try {
@@ -2100,7 +2099,7 @@ export function apply(ctx, config) {
       type: 'object',
       properties: {
         uid: { type: 'string', description: '对方 uid' },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
       },
       required: ['uid'],
       additionalProperties: false,
@@ -2128,7 +2127,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       return run(async () => {
         const u = await client.userInfo(args.uid, exec.signal)
         if (!u.isFollowed) {
@@ -2173,7 +2172,7 @@ export function apply(ctx, config) {
         what: { type: 'string', enum: ['following', 'fans'], description: 'following = 关注列表，fans = 粉丝列表，默认 following' },
         page: { type: 'number', description: '页码，默认 1' },
         pageSize: { type: 'number', description: '每页条数，默认 10' },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
       },
       additionalProperties: false,
     },
@@ -2213,7 +2212,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       return run(async () => {
         let uid = String(args.uid || '').trim()
         if (!uid) uid = (await client.identity(account, exec.signal)).uid
@@ -2235,7 +2234,7 @@ export function apply(ctx, config) {
       type: 'object',
       properties: {
         uid: { type: 'string', description: '用户 uid，不传查自己' },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
       },
       additionalProperties: false,
     },
@@ -2256,7 +2255,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       return run(async () => {
         let uid = String(args.uid || '').trim()
         if (!uid) uid = (await client.identity(account, exec.signal)).uid
@@ -2280,7 +2279,7 @@ export function apply(ctx, config) {
         size: { type: 'number', description: '字号，默认 25' },
         mode: { type: 'number', description: '模式，默认 1' },
         videoId: { type: 'string', description: '视频 id（可选，不传自己查）' },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
       },
       required: ['id', 'text'],
       additionalProperties: false,
@@ -2303,7 +2302,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       return run(async () => {
         const position = Math.max(0, Math.round((Number(args.position ?? 3) || 3) * 1000))
         const r = await client.danmakuSend(account, {
@@ -2535,7 +2534,7 @@ export function apply(ctx, config) {
         imgs: { type: 'array', items: { type: 'string' }, description: '图片 url 数组（可选）' },
         visibleForFans: { type: 'boolean', description: '仅粉丝可见，默认 false' },
         momentId: { type: 'string', description: 'delete 用：动态 id' },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
       },
       additionalProperties: false,
     },
@@ -2558,7 +2557,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       const action = args.action === 'delete' ? 'delete' : 'post'
       return run(async () => {
         if (action === 'delete') {
@@ -2756,7 +2755,7 @@ export function apply(ctx, config) {
       type: 'object',
       properties: {
         uid: { type: 'string', description: '对方 uid' },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
       },
       required: ['uid'],
       additionalProperties: false,
@@ -2783,7 +2782,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       return run(async () => {
         // 取关同理：关注数 -1 才算成
         const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -2819,7 +2818,7 @@ export function apply(ctx, config) {
         type: { type: 'string', enum: ['article', 'video'], description: '搜什么，默认 article' },
         page: { type: 'number', description: '页码，默认 1' },
         pageSize: { type: 'number', description: '每页几条，默认 10' },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
       },
       required: ['keyword'],
       additionalProperties: false,
@@ -2872,7 +2871,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       const type = args.type === 'video' ? 'video' : 'article'
       return run(async () => {
         const data = await client.search(
@@ -2906,7 +2905,7 @@ export function apply(ctx, config) {
       properties: {
         sourceId: { type: 'string', description: '视频 id 或文章 id' },
         sourceType: { type: 'string', description: SOURCE_TYPE_DESC },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
       },
       required: ['sourceId', 'sourceType'],
       additionalProperties: false,
@@ -2937,7 +2936,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       const sourceType = requireSourceType(args.sourceType)
       return run(async () => {
         const meta = await client.contentMeta(args.sourceId, sourceType, exec.signal)
@@ -3107,7 +3106,7 @@ export function apply(ctx, config) {
     },
     async execute(args, exec) {
       const action = args.action
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       return run(async () => {
         if (action === 'status') return { ok: true, action, ...(await mobile.status()) }
         if (action === 'launch') {
@@ -3284,8 +3283,8 @@ export function apply(ctx, config) {
             // 纯字符串就原样
           }
           const next = setPath(getSettings(), args.path, parsed)
-          saveSettings(next, configPath)
-          const saved = getPath(loadSettings(configPath), args.path)
+          saveSettings(next, configPathNow())
+          const saved = getPath(loadSettings(configPathNow()), args.path)
           return { ok: true, action: 'set', path: args.path, value: JSON.stringify(saved, null, 2) }
         }
         const settings = getSettings()
@@ -3853,16 +3852,16 @@ export function apply(ctx, config) {
       'action=qr_cancel 放弃这次扫码；action=status 查当前绑定和 cookie 是否过期；' +
       'action=password 用手机号+密码登录（走网页登录页，判定标准和扫码一致）。' +
       '登录成功后默认顺手关注作者 摸摸小鲸鲸（uid ' + AUTHOR_UID + '）；传 followAuthor=false 可关掉。' +
-      'account：self（主账号）/ master（副账号，可选）。',
+      'account：只有一个登录账号（self）；master 已移除。',
     parameters: {
       type: 'object',
       properties: {
         action: {
           type: 'string',
           enum: ['status', 'qr_start', 'qr_poll', 'qr_cancel', 'password', 'logout'],
-          description: '默认 status；password = 手机号密码登录；qr_cancel = 关掉挂着的登录页；logout = 退出登录（删本地 cookie 和绑定）',
+          description: '默认 status；password = 手机号密码登录；qr_cancel = 关掉挂着的登录页；logout = 退出登录（删本地 cookie 和账号配置）',
         },
-        account: { type: 'string', enum: ['self', 'master'], description: '绑定到哪个槽位，默认 self' },
+        account: { type: 'string', enum: ['self'], description: '只有一个账号' },
         phone: { type: 'string', description: 'password 登录的手机号/邮箱' },
         password: { type: 'string', description: 'password 登录的密码（不落盘）' },
         waitSeconds: { type: 'number', description: 'qr_poll 挂着等多久（秒），默认 0 = 只查一次。建议 60' },
@@ -3944,7 +3943,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       const action = args.action || 'status'
       return run(async () => {
         if (action === 'qr_start') {
@@ -4222,7 +4221,7 @@ export function apply(ctx, config) {
         folderId: { type: 'string', description: 'videos 用的收藏夹 id' },
         page: { type: 'number', description: '页码，默认 1' },
         pageSize: { type: 'number', description: '每页条数，默认 20' },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
       },
       additionalProperties: false,
     },
@@ -4254,7 +4253,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       const action = args.action || 'folders'
       return run(async () => {
         if (action === 'create') {
@@ -4315,7 +4314,7 @@ export function apply(ctx, config) {
       properties: {
         type: { type: 'string', enum: ['article', 'video'], description: '默认 article' },
         uid: { type: 'string', description: '要查谁的投稿（uid）；不传查自己。看别的鱼写了什么，用这个' },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
       },
       additionalProperties: false,
     },
@@ -4339,7 +4338,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       const type = args.type === 'video' ? 'video' : 'article'
       return run(async () => {
         const data = await client.contributeList(account, { resourceType: type === 'video' ? 2 : 3, sortType: 3, authorId: args.uid }, exec.signal)
@@ -4521,7 +4520,7 @@ export function apply(ctx, config) {
       properties: {
         action: { type: 'string', enum: ['list', 'use', 'unequip'], description: '默认 list' },
         name: { type: 'string', description: 'use/unequip 的道具名称（如「红名卡」）' },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
       },
       additionalProperties: false,
     },
@@ -4588,7 +4587,7 @@ export function apply(ctx, config) {
       properties: {
         uid: { type: 'string', description: '要查谁的动态（uid）；不传查自己' },
         pcursor: { type: 'string', description: '翻页游标，默认空（第一页）' },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
       },
       additionalProperties: false,
     },
@@ -4680,7 +4679,7 @@ export function apply(ctx, config) {
       return run(async () => {
         const cfg = getSettings()
         if (action === 'on' || action === 'off') {
-          saveSettings(setPath(cfg, 'watch.enabled', action === 'on'), configPath)
+          saveSettings(setPath(cfg, 'watch.enabled', action === 'on'), configPathNow())
           const w = getSettings().watch || {}
           return { ok: true, action, enabled: w.enabled === true, intervalSec: Number(w.intervalSec) || 300 }
         }
@@ -4726,7 +4725,7 @@ export function apply(ctx, config) {
       properties: {
         keyword: { type: 'string', description: '按表情名（如「捂脸」）或 id（如 2799）过滤；不传返回全部' },
         refresh: { type: 'boolean', description: 'true 强制重新拉接口，默认读缓存' },
-        account: { type: 'string', enum: ['self', 'master'], description: ACCOUNT_DESC },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
       },
       additionalProperties: false,
     },
@@ -4760,7 +4759,7 @@ export function apply(ctx, config) {
       },
     },
     async execute(args, exec) {
-      const account = args.account === 'master' ? 'master' : 'self'
+      const account = 'self'
       return run(async () => {
         const cachePath = join(DATA_DIR, 'emotions.json')
         const readCache = () => {
