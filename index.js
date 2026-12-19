@@ -5266,7 +5266,7 @@ export function apply(ctx, config) {
     } catch {}
     return ''
   }
-  async function wakeSession(text) {
+  async function wakeSession(text, opts = {}) {
     const logWake = (r) => { try { appendFileSync(join(DATA_DIR, 'wake-log.jsonl'), JSON.stringify({ t: Date.now(), text: String(text || '').slice(0, 60), ...r }) + '\n') } catch {} }
     try {
       if (getSettings().proactive && getSettings().proactive.selfWake === false) return { ok: false, skipped: true }
@@ -5289,8 +5289,30 @@ export function apply(ctx, config) {
       let hmr = null
       try { hmr = ctx.get && ctx.get('hmr', false) } catch {}
       const runFollow = () => agent.runMaintenance(() => { agent.followup(msg); return Promise.resolve(true) })
-      const p = (hmr && hmr.executing && typeof hmr.executing.exit === 'function') ? hmr.executing.exit(runFollow) : runFollow()
-      p.catch((e) => logWake({ ok: false, phase: 'runMaintenance', error: String(e && e.message || e) }))
+      let p
+      try {
+        p = (hmr && hmr.executing && typeof hmr.executing.exit === 'function') ? hmr.executing.exit(runFollow) : runFollow()
+      } catch (e) { p = Promise.reject(e) }
+      try {
+        await p
+      } catch (e) {
+        const m = String(e && e.message || e)
+        try { if (handle && typeof handle.dispose === 'function') await handle.dispose() } catch {}
+        // 会话正忙（比如定时到点时刚好有人在聊）→ 过一会重试，别把这次提醒丢了
+        if (/active work|busy/i.test(m)) {
+          const attempt = Number(opts.attempt || 0) + 1
+          if (attempt <= 8) {
+            const delayMs = Math.min(180000, 15000 * attempt)
+            const t = setTimeout(() => { wakeSession(text, { attempt }).catch(() => {}) }, delayMs)
+            if (t.unref) t.unref()
+            logWake({ ok: false, busy: true, attempt, retryInSec: Math.round(delayMs / 1000) })
+            return { ok: false, busy: true, retry: true }
+          }
+        }
+        const r = { ok: false, phase: 'runMaintenance', error: m }
+        logWake(r)
+        return r
+      }
       p.then(async () => {
         try { await agent.whenIdle() } catch {}
         try { if (handle && typeof handle.dispose === 'function') await handle.dispose() } catch {}
@@ -5303,6 +5325,7 @@ export function apply(ctx, config) {
       return r
     }
   }
+
   function cronPart(part, v, lo, hi) {
     return String(part).split(',').some((seg) => {
       const [r, stepStr] = seg.split('/')
