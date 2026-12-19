@@ -1,0 +1,38 @@
+{
+  "name": "acfun_momo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A站摸摸：把 A 站（acfun.cn）的账号操作做成 DSH 工具：查账号、签到、看动态、读评论、发评论、点赞、收藏、投蕉、关注、搜索、发文、发动态、直播监控、消息监听、定时、举报广告。",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "docs/*",
+    "data/flow.json",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  },
+  "author": "摸摸小鲸鲸 (https://www.acfun.cn/u/78402277)",
+  "license": "MIT"
+}

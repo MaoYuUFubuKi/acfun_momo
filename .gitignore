@@ -1,0 +1,7 @@
+node_modules/
+data/*
+!data/flow.json
+*.log
+*.bak
+*.bak-*
+.DS_Store

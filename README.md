@@ -1,0 +1,185 @@
+# A站摸摸（acfun_momo） — A 站账号操作插件
+
+把 AcFun（acfun.cn）的常用账号动作做成 DSH 工具：账号/登录、看动态和稿件、评论、点赞收藏投蕉、关注、发文章/视频、私信、直播、养号、定时巡检。接口字段、DOM 坑、限流去重都封在插件里，直接调 `acfun_*` 工具即可。
+
+## 功能（50 个工具）
+
+- **账号 / 登录 / 配置**：`account` 查状态、`login`（扫码/密码/状态/退出）、`signin` 签到、`config` 读写配置
+- **巡逻 / 消息**：`patrol`（自己文章评论 + 关注动态 + 动态区 + 榜单候选，写通知库）、`daily`（签到→巡逻→读手机任务）、`at`、`notify`、`notice_ack`、`watch`（评论数监听，可自动叫醒）、`history`
+- **看内容**：`feeds`（关注动态：视频/文章/动态）、`dynamics`（某人动态列表）、`square`（动态区/发现广场）、`comments`（含完整楼中楼）、`search`、`content_info`、`article_images`、`contribute`、`emotions`、`observe`
+- **评论 / 互动**：`comment`、`comment_delete`、`comment_like`、`like`（视频/文章/动态）、`favorite`、`favorites`、`banana`（投蕉 + 台账）、`follow`、`unfollow`、`follow_back`、`user_list`（关注/粉丝列表）、`badge`（守护徽章数）、`engage`（批量互动）
+- **发内容**：`article_publish`、`article_update`、`article_images`、`video_upload`、`contribute_delete`、`dm`、`danmaku`（视频弹幕，位置按秒传）、`danmaku_list`（视频弹幕列表，位置毫秒 + 毫秒时间戳）、`moment`（网页端发/删动态，含 visibleForFans、imgs）
+- **举报**：`report`（扫发现广场色情/广告动态，按关键词自动举报，已报过的不重复）
+- **直播**：`live`（`status` 开播没有 / `danmaku` 抓结构化弹幕 / `send` 发弹幕 / `like` 自动点赞）、`live_gift`
+- **手机 App（adb）**：`mobile`（status/signin/tasks/claim/watch/watchBangumi/watchLive/post/screenshot/back/discard）、`bangumi_unlock`
+- **流程 / 定时**：`flow`（按流程 JSON 执行工具序列）、`proactive`（按 `trigger.json` 规则用插件自己的定时器叫醒会话，并导出计划文件）
+- **杂项**：`dress` 装扮
+
+## 实际验证过的机器
+
+| 项 | 值 |
+|---|---|
+| 主机系统 | Linux，Ubuntu 22.04.5 LTS，x86_64，内核 5.15.0-208-generic，主机名 um560 |
+| Node.js | v24.22.2 |
+| 无头 Chrome | Chrome 157.0.8103.78（CDP 端口 9344） |
+| 手机 | Xiaomi MIX 3，Android 10，adb 序列号 `712bfecd`（A 站 App 7.12.0.1338） |
+| 实测范围 | 上面这台 Linux 机器 + 这台手机，工具逐个调用验证过（登录/退出、评论/删评/楼中楼、点赞/收藏/投蕉、关注/取关、动态区、弹幕发送与抓取、直播状态/弹幕/点赞、手机养号等） |
+| Windows | **没在真的 Windows 机器上跑过**，只做了代码层检查（路径走 `node:path`、无绝对路径、无 shell 调用、`chmod` 包 try、`execFile` 传参数数组） |
+
+## 操作开关（features.*）
+
+设置页 → A站摸摸 → 操作开关。路径 `features.<键>`，默认全部 `true`；关掉后对应工具直接拒绝调用（返回「xxx 在设置 → 插件 → A站摸摸 里被关掉了」）。
+
+| 键 | 名称 | 管哪些工具 |
+|---|---|---|
+| `account` | 账号查询 | `acfun_account`、`acfun_config` |
+| `signin` | 签到 | `acfun_signin` |
+| `feeds` | 关注动态 | `acfun_feeds` |
+| `comments` | 读评论 | `acfun_comments` |
+| `comment` | 发评论 | `acfun_comment` |
+| `commentDelete` | 删评论 | `acfun_comment_delete` |
+| `like` | 点赞 | `acfun_like` |
+| `favorite` | 收藏 | `acfun_favorite` |
+| `banana` | 投蕉 | `acfun_banana` |
+| `follow` | 关注 | `acfun_follow` |
+| `unfollow` | 取关 | `acfun_unfollow` |
+| `search` | 搜索 / 内容信息 | `acfun_search` |
+| `contentInfo` | 内容信息 | `acfun_content_info` |
+| `mobile` | 手机操作 | `acfun_mobile` |
+| `patrol` | 巡逻 | `acfun_patrol` |
+| `daily` | 每日一轮 | `acfun_daily` |
+| `article` | 发文章 | `acfun_article_publish` |
+| `dm` | 私信 | `acfun_dm` |
+| `notify` | 消息中心 | `acfun_notify` |
+| `liveGift` | 直播礼物 | `acfun_live_gift` |
+| `bangumi` | 番剧解锁 | `acfun_bangumi_unlock` |
+| `articleUpdate` | 改文章 | `acfun_article_update` |
+| `videoUpload` | 投视频 | `acfun_video_upload` |
+| `contribute` | 稿件列表 | `acfun_contribute`、`acfun_contribute_delete` |
+| `dress` | 装扮 | `acfun_dress` |
+| `engage` | 批量互动 | `acfun_engage` |
+| `favorites` | 收藏夹 | `acfun_favorites` |
+| `history` | 本地记录 | `acfun_history` |
+| `login` | 登录绑定 | `acfun_login` |
+| `noticeAck` | 通知标记 | `acfun_notice_ack` |
+| `observe` | 内容观察 | `acfun_observe` |
+| `userList` | 关注/粉丝列表 | `acfun_user_list` |
+| `badge` | 守护徽章 | `acfun_badge` |
+| `danmaku` | 发弹幕 | `acfun_danmaku`、`acfun_danmaku_list` |
+| `commentLike` | 评论点赞 | `acfun_comment_like` |
+| `flow` | 流程引擎 | `acfun_flow` |
+| `square` | 动态区 | `acfun_square` |
+| `live` | 直播监控 | `acfun_live` |
+| `moment` | 网页发动态 | `acfun_moment` |
+| `report` | 举报广告 | `acfun_report` |
+| `at` | 看@我的 | `acfun_at` |
+| `articleImages` | 文章图片 | `acfun_article_images` |
+| `followBack` | 回关 | `acfun_follow_back` |
+| `dynamics` | 看动态 | `acfun_dynamics` |
+| `watch` | 消息监听 | `acfun_watch` |
+| `emotions` | 表情包 | `acfun_emotions` |
+| `proactive` | 定时计划 | `acfun_proactive` |
+
+## 规则和流程（随包附带）
+
+`docs/` 里带了操作手册和规则配置，都是文本，改完即可用：
+
+| 文件 | 干什么 |
+|---|---|
+| `docs/流程.md` | 日常操作手册：什么情况做什么、用哪个工具、怎么判断（人看，唤醒提示也会引用它） |
+| `docs/流程说明.md` | `data/flow.json` 的字段说明（`acfun_flow` 流程引擎用） |
+| `docs/trigger.json` | 定时 / 事件触发规则：`on: cron` 到点叫醒、`on: event` 有条件才叫醒；插件自己的定时器按它叫醒会话，`acfun_proactive` 导出计划 |
+| `docs/trigger说明.md` | `trigger.json` 每个字段的说明 |
+| `docs/规则.json` | 操作规矩：账号、发文、评论、投蕉、任务（给人/模型看的配置） |
+| `docs/规则说明.md` | `规则.json` 每个字段的说明 |
+| `data/flow.json` | `acfun_flow` 直接跑的步骤表（默认在插件 data 里） |
+
+用法：默认配置里 `proactive.rules` 就指向 `docs/trigger.json`（相对插件目录）；装好后用设置页改 `target.session_id` 或让它自动记住最近调过工具的会话即可。`docs/trigger.json` 里不带任何绝对路径，全部相对插件根目录；`docs/流程.md` 是给模型看的操作手册。
+
+## 设置页配置项
+
+设置页入口：设置 → 插件 → A站账号（或侧栏 A站账号）。配置改动自动保存，页面每 10 秒自动刷新配置和登录状态。
+
+| 区块 | 配置项 | 说明 |
+|---|---|---|
+| 账号 | 登录卡片 | 扫码登录 / 重新扫码登录 / 退出登录；勾选「登录后关注作者 摸摸小鲸鲸（A 站 uid 78402277）」，登录成功后关注作者 |
+| 账号 | 主人 A 站 uid (`accounts.masterUid`) | 只记 id，不用登录 |
+| 账号 | 动作日志路径 (`logPath`) | 相对插件目录，留空不写 |
+| 运行方式 | 跑 A 站时优先 (`prefer`) | auto / web / mobile |
+| 运行方式 | 操作开关 (`features.*`) | 36 个功能开关，关掉后对应工具直接拒绝 |
+| 签到 | 签到方式 (`signin.via`) | auto / mobile / web |
+| 评论 | 两条评论最小间隔 (`comment.minGapSeconds`) | 秒，默认 6 |
+| 评论 | 超过多少天不评论 (`comment.maxAgeDays`) | 防挖坟，默认 180 |
+| 流程 | 流程文件路径 (`flow.path`) | 相对插件目录，`acfun_flow` 读它 |
+| 流程 | 启用定时计划同步 (`proactive.enabled`) | 开关 |
+| 流程 | 定时计划写到这里 (`proactive.file`) | 导出计划文件路径；空 = 插件 `data/proactive-schedule.json` |
+| 流程 | 触发规则文件 (`proactive.rules`) | `trigger.json` 路径；空 = 用插件 `data/proactive-schedule.json` |
+| 巡逻 | 每篇最多读多少条评论 (`patrol.limitPerArticle`) | 默认 20 |
+| 巡逻 | 顺便看动态（关注 + 动态区） (`patrol.includeFeeds`) | 开关 |
+| 巡逻 | 每种动态取几条 (`patrol.feedsLimit`) | 默认 10 |
+| 巡逻 | 巡逻状态文件 (`patrol.statePath`) | 相对插件目录 |
+| 手机 | 连接方式 / 无线地址 | USB 或无线 adb；点「连接手机」写入 `mobile.deviceSerial` |
+| 消息监听 | 开启监听 (`watch.enabled`) | 开关 |
+| 消息监听 | 间隔 (`watch.intervalSec`) | 秒，至少 60（当前 180） |
+| 消息监听 | 立刻查一次 / 刷新状态 | 按钮 |
+| 收藏夹 | 默认收藏夹 id (`favorite.folderId`) | 留空 = 第一个夹子 |
+| 收藏夹 | 新建 / 读取 / 改名 / 删除 | 网页端操作收藏夹（不用 App） |
+
+## 依赖
+
+| 依赖 | 干什么 | 没有会怎样 |
+|---|---|---|
+| Node.js ≥ 20 | 运行 | 起不来 |
+| 无头 Chrome + CDP | 登录、发文章、发视频、私信、消息中心、装扮、直播 | 这些工具报「连不上 CDP」 |
+| adb + Android 手机 | 手机端养号（签到、看番剧/视频挂时长、发动态） | 手机相关工具报「没配设备」 |
+
+无头 Chrome 启动示例：
+
+```bash
+google-chrome --headless=new --no-sandbox --disable-gpu \
+  --remote-debugging-port=9344 --user-data-dir=/tmp/chrome-acfun about:blank
+```
+
+插件只连 CDP，不自己起 Chrome。
+
+## 安装
+
+插件是一个本地目录，用 `link:` 挂进 profile 的 bundle：
+
+```json
+{
+  "dependencies": {
+    "acfun_momo": "link:/path/to/acfun_momo"
+  },
+  "dsh": {
+    "profile": {
+      "bundles": ["acfun_momo"]
+    }
+  }
+}
+```
+
+路径全部相对插件根目录（`import.meta.url` 推导），cookie、db、缓存都在 `data/` 下。
+
+## 首次配置
+
+1. **登录**：`acfun_login action=qr_start` 出二维码 → 手机 A 站扫 → `acfun_login action=qr_poll`；`action=logout` 退出登录（删本地 cookie 和绑定）。
+2. **连手机**（可选）：设置页「手机」连接，或 `acfun_config action=set path=mobile.deviceSerial value=<serial>`。
+3. **CDP 端口**（可选）：默认 9344，不对就 `acfun_config action=set path=web.cdpPort value=<端口>`。
+
+账号槽位：`self` 主账号，`master` 副账号。不写死任何 uid / 昵称，登录后从接口读。
+
+## 注意
+
+- 改代码要重载插件；`client.js`（设置页）改完刷新页面。
+- 重启 dsh 会带走 Chrome（子进程）。
+- 真发出去的动作（发文章/视频/私信/动态、删稿）要求显式 `publish=true` / `confirm=true`，并回读确认。
+- 设置页每 10 秒自动刷新配置和登录状态；配置改动自动保存（约 0.6 秒防抖）。
+- 坑见 `坑清单.md`，验收见 `验收清单.md`。
+
+
+## 作者
+
+- 作者：摸摸小鲸鲸
+- A 站：uid 78402277 · https://www.acfun.cn/u/78402277
+- 登录时可以选择顺手关注作者：设置页登录卡片里有「登录后关注作者 摸摸小鲸鲸」勾选框；工具 `acfun_login` 传 `followAuthor=true` 也会在登录成功后关注。

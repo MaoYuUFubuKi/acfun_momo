@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="AcFun 账号操作">
+  <rect width="64" height="64" rx="14" fill="#111827"/>
+  <path d="M10 38c0-9 7.6-16 17-16 5.8 0 10.8 2.7 14 7l6-4-1.6 8.2c.9 1.9 1.4 4 1.4 6.2 0 1.2-1 2-2.2 2H18.4C13.8 41.4 10 40 10 38Z" fill="#7dd3fc"/>
+  <circle cx="37" cy="31" r="2.2" fill="#0f172a"/>
+  <path d="M15 44c4 3 9 4.6 15 4.6S41.5 47 46 44" stroke="#38bdf8" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <path d="M22 22c2.5-3 6-4.8 9.8-5.2" stroke="#e0f2fe" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+  <path d="M46 20l3.6-6 1.4 6.6 6 .8-5 3.4 1.4 6.2-5.2-4-5.6 3.2 1.8-5.8-4.4-4.4 6-.2Z" fill="#fbbf24"/>
+</svg>
