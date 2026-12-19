@@ -188,6 +188,22 @@ export function apply(ctx, config) {
     const keys = list.map(sig)
     const prev = readWatchState()
     const fresh = []
+    if (!Array.isArray(prev.commentKeys)) {
+      // 刚装上插件：现有消息只记录进库并标成已处理，别让流程挨个去回
+      try {
+        db.saveNotices(list.map((it) => ({
+          key: sig(it),
+          tab: it.tab || '',
+          user: it.user || '',
+          time: it.time || '',
+          action: String(it.action || ''),
+          content: String(it.content || '').slice(0, 60),
+        })))
+      } catch {}
+      try { db.markReplied({ keys }) } catch {}
+      writeWatchState({ ...prev, at: Date.now(), commentKeys: keys, newComments: [], totalNew: 0, items: [] })
+      return readWatchState()
+    }
     if (Array.isArray(prev.commentKeys)) {
       const seen = new Set(prev.commentKeys)
       for (const it of list) {
