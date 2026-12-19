@@ -3024,6 +3024,10 @@ export function apply(ctx, config) {
           reason: { type: 'string' },
           source: { type: 'string' },
           title: { type: 'string' },
+          mode: { type: 'string' },
+          count: { type: 'number' },
+          played: { type: 'number' },
+          videos: { type: 'array', items: { type: 'string' } },
           dryRun: { type: 'boolean' },
           emoteAdded: { type: 'array', items: { type: 'string' } },
           warn: { type: 'string' },
@@ -3079,6 +3083,9 @@ export function apply(ctx, config) {
           case 'claim':
             return text(`领取了 ${value.claimed || 0} 个奖励` + shotLine)
           case 'watch':
+            if (value.mode === 'count') {
+              return text('今天看视频任务要 ' + value.count + ' 个视频：已点开看 ' + value.played + ' 个（每个 60 秒）。' + shotLine)
+            }
             if (value.source === 'favorite') {
               return text(
                 `已开始挂视频 ${value.minutes} 分钟（收藏夹：《${(value.title || '').slice(0, 30)}》）。\n` +
@@ -3178,6 +3185,10 @@ export function apply(ctx, config) {
         if (action === 'watch') {
           const minutes = Math.max(1, Math.floor(args.minutes ?? 30))
           const r = await mobile.watch(minutes)
+          if (r.mode === 'count') {
+            client.log('📱 看视频任务=' + r.count + ' 个：已看 ' + r.played + ' 个')
+            return { ok: true, action, shot: r.shot, mode: 'count', count: r.count, played: r.played, videos: r.videos, remainingSec: r.remainingSec }
+          }
           if (r.failed) {
             // 排行榜挑不到长视频 → 自动走「搜长视频 → 收藏 → 收藏夹打开」
             // 2026-12-12 实测这条路能过「看视频25分钟」
