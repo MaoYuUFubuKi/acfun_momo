@@ -55,9 +55,7 @@ export const Config = {
       return {
         value: {
           configPath:
-            typeof v.configPath === 'string' && v.configPath.length > 0
-              ? v.configPath
-              : DEFAULT_CONFIG_PATH,
+            typeof v.configPath === 'string' && v.configPath.length > 0 ? v.configPath : undefined,
         },
       }
     },
@@ -150,7 +148,7 @@ function requireSourceType(value) {
 }
 
 export function apply(ctx, config) {
-  const configPathNow = () => config?.configPath || currentConfigPath()
+  const configPathNow = () => (config?.configPath && config.configPath !== DEFAULT_CONFIG_PATH ? config.configPath : currentConfigPath())
   const getSettings = () => loadSettings(configPathNow())
   const client = createClient(() => flatConfig(getSettings()))
   const mobile = createMobile(getSettings)
