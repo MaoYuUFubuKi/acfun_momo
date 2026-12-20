@@ -2994,7 +2994,7 @@ export function apply(ctx, config) {
       properties: {
         action: {
           type: 'string',
-          enum: ['status', 'launch', 'mine', 'signin', 'messages', 'dm_open', 'fans', 'tasks', 'claim', 'watch', 'watchBangumi', 'watchLive', 'openFavorites', 'newFolder', 'delFolder', 'post', 'screenshot', 'back', 'discard'],
+          enum: ['status', 'launch', 'mine', 'signin', 'messages', 'dm_open', 'fans', 'tasks', 'claim', 'sleep', 'watch', 'watchBangumi', 'watchLive', 'openFavorites', 'newFolder', 'delFolder', 'post', 'screenshot', 'back', 'discard'],
           description: '要做的动作',
         },
         tab: { type: 'string', enum: ['comment', 'like', 'at', 'gift'], description: 'messages 指定看哪个 tab：评论/赞/@我的/礼物' },
@@ -3088,6 +3088,8 @@ export function apply(ctx, config) {
           }
           case 'claim':
             return text(`领取了 ${value.claimed || 0} 个奖励` + shotLine)
+          case 'sleep':
+            return text('手机已息屏。' + shotLine)
           case 'watch':
             if (value.mode === 'count') {
               return text('今天看视频任务要 ' + value.count + ' 个视频：已点开看 ' + value.played + ' 个（每个 60 秒）。' + shotLine)
@@ -3187,6 +3189,10 @@ export function apply(ctx, config) {
             claimed: r.claimed,
             tasks: r.tasks.map((t) => ({ text: t.text, action: t.action })),
           }
+        }
+        if (action === 'sleep') {
+          await mobile.screenOff()
+          return { ok: true, action, note: '已息屏' }
         }
         if (action === 'watch') {
           const minutes = Math.max(1, Math.floor(args.minutes ?? 30))
