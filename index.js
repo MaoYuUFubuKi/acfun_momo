@@ -1748,7 +1748,10 @@ export function apply(ctx, config) {
       for (const resourceType of [3, 2]) {
         try {
           const r = await client.contributeList(account, { resourceType, authorId: t.uid }, signal)
-          for (const it of r.items || []) works.push({ id: it.id, title: it.title, type: resourceType === 3 ? 'article' : 'video' })
+          for (const it of r.items || []) {
+            if (!it || !it.id) continue
+            works.push({ id: it.id, title: it.title || '', type: resourceType === 3 ? 'article' : 'video' })
+          }
         } catch {}
       }
       let momentsMode = false
