@@ -1778,8 +1778,8 @@ export function apply(ctx, config) {
         if (tried >= (momentsMode ? maxMoments : maxArticles)) break
         if (thrown.has(`${w.type}:${w.id}`)) continue
         let count = momentsMode ? 1 : (oneShot ? remaining : Math.min(remaining, perArticle))
-        // 文章投蕉只收 5 的倍数（实测投 7 报「赠予香蕉数量错误」）；不够 5 就留给后面的视频
-        if (w.type === 'article' && count > 5) count = Math.floor(count / 5) * 5
+        // 单篇投蕉一次 1~5 根（投 7 报「赠予香蕉数量错误」是因为超了 5，不是倍数）
+        if (w.type === 'article' && count > 5) count = 5
         if (dryRun) {
           results.push({ name: t.name, uid: t.uid, type: w.type, id: w.id, title: w.title, count, dryRun: true, note })
           thrown.add(`${w.type}:${w.id}`)
