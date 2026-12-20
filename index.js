@@ -481,15 +481,42 @@ export function apply(ctx, config) {
     const features = getSettings().features || {}
     return features[key] !== false
   }
+  function boundSessionId() {
+    try {
+      const b = String((getSettings().proactive || {}).sessionId || '').trim()
+      if (b) return b
+    } catch {}
+    try {
+      const rules = readRules()
+      const t = rules && rules.target && rules.target.session_id
+      if (t) return String(t)
+    } catch {}
+    return ''
+  }
+  function lastSessionId() {
+    try {
+      const t = JSON.parse(readFileSync(join(DATA_DIR, 'wake-target.json'), 'utf8'))
+      return t && t.sessionId ? String(t.sessionId) : ''
+    } catch { return '' }
+  }
+
   const register = (definition) => {
     const key = FEATURE_KEYS[definition.name]
     const wrapped = {
       ...definition,
       async execute(args, exec) {
-        try {
-          const sid = exec && exec.agent && exec.agent.id
-          if (sid) writeFileSync(join(DATA_DIR, 'wake-target.json'), JSON.stringify({ sessionId: String(sid), at: Date.now() }))
-        } catch {}
+        const sid = String((exec && exec.agent && exec.agent.id) || exec?.session?.id || exec?.agent?.session?.id || '')
+        if (sid) {
+          const bound = boundSessionId()
+          const last = lastSessionId()
+          if (bound && sid !== bound) {
+            return { ok: false, error: `会话不匹配：当前会话 ${sid}，已绑定的会话是 ${bound}。请到设置 → A站摸摸 → 流程与定时里绑定当前会话，或用绑定会话来调用。` }
+          }
+          if (last && sid !== last) {
+            return { ok: false, error: `会话不匹配：当前会话 ${sid}，上一次使用的会话是 ${last}。插件只认绑定的那个会话，请先绑定当前会话。` }
+          }
+          try { writeFileSync(join(DATA_DIR, 'wake-target.json'), JSON.stringify({ sessionId: sid, at: Date.now() })) } catch {}
+        }
         if (!featureOn(key)) {
           return { ok: false, error: `「${key}」在设置 → 插件 → A站摸摸 里被关掉了` }
         }
@@ -838,6 +865,7 @@ export function apply(ctx, config) {
               const body = await readJsonBody(req)
               const sid = String(body.sessionId || '').trim()
               saveSettings(setPath(getSettings(), 'proactive.sessionId', sid), configPathNow())
+              try { if (sid) writeFileSync(join(DATA_DIR, 'wake-target.json'), JSON.stringify({ sessionId: sid, at: Date.now() })) } catch {}
               sendJson(res, 200, { ok: true, bound: sid, auto: readAuto(), effective: wakeSessionId() })
               return
             }
