@@ -1923,6 +1923,7 @@ export function apply(ctx, config) {
           const out = ['回蕉结果：']
           for (const r of value.results || []) {
             if (r.skipped) out.push(`  ⏭ ${r.name || '?'}：${r.reason || '跳过'}`)
+            else if (r.remaining != null) out.push(`  ⏳ ${r.name || '?'}：${r.note || '还差 ' + r.remaining + ' 根，稿件不够了'}`)
             else if (r.error) out.push(`  ✗ ${r.name || '?'} ${r.type || ''} ${r.id || ''}：${r.error}`)
             else out.push(`  🍌 ${r.name || '?'} ${r.type === 'article' ? '文章' : r.type === 'moment' ? '动态' : '视频'} ${r.id || ''} 投 ${r.count} 根${r.note ? '（' + r.note + '）' : ''}${r.dryRun ? ' [dryRun]' : ''}`)
           }
