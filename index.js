@@ -150,6 +150,20 @@ function requireSourceType(value) {
 export function apply(ctx, config) {
   const configPathNow = () => (config?.configPath && config.configPath !== DEFAULT_CONFIG_PATH ? config.configPath : currentConfigPath())
   const getSettings = () => loadSettings(configPathNow())
+
+  // ── 24 小时操作日志：单独一份写到本地 + NAS ──
+  function oplogLine(line) {
+    try {
+      const o = getSettings().oplog || {}
+      if (!o.enabled) return
+      if (Number(o.until) && Date.now() > Number(o.until)) return
+      const t = new Date().toLocaleString('zh-CN', { hour12: false })
+      const text = '- ' + t + ' ' + line + '\n'
+      if (o.path) { try { mkdirSync(dirname(o.path), { recursive: true }); appendFileSync(o.path, text) } catch {} }
+      if (o.nasPath) { try { appendFileSync(o.nasPath, text) } catch {} }
+    } catch {}
+  }
+
   const client = createClient(() => flatConfig(getSettings()))
   const mobile = createMobile(getSettings)
   const editor = createEditor(getSettings)
@@ -505,20 +519,44 @@ export function apply(ctx, config) {
     const wrapped = {
       ...definition,
       async execute(args, exec) {
+        const a = args || {}
+        const brief = [definition.name, a.action, a.sourceId, a.id, a.type, a.name, a.uid, a.liveUid, a.path, a.address].filter((x) => x !== undefined && x !== null && x !== '').join(' ')
+        const logOut = (out) => {
+          try {
+            let tail = 'ok'
+            if (out && out.ok === false) tail = '拒绝：' + String(out.error || out.reason || out.note || '').slice(0, 80)
+            else if (out && typeof out === 'object') {
+              const bits = []
+              if (out.note) bits.push(String(out.note).slice(0, 50))
+              if (out.reason) bits.push(String(out.reason).slice(0, 50))
+              if (out.skipped) bits.push('跳过')
+              tail = bits.length ? bits.join(' | ') : 'ok'
+            }
+            oplogLine('[' + brief + '] → ' + tail)
+          } catch {}
+        }
         const sid = String((exec && exec.agent && exec.agent.id) || exec?.session?.id || exec?.agent?.session?.id || '')
-        if (sid) {
+        // 子代理会话（id 不是 session- 开头）是绑定会话派生的，允许调用插件，也不改「上一次使用的会话」
+        const isSubagent = sid && !sid.startsWith('session-')
+        if (sid && !isSubagent) {
           const bound = boundSessionId()
           const last = lastSessionId()
           if (bound && sid !== bound) {
-            return { ok: false, error: `会话不匹配：当前会话 ${sid}，已绑定的会话是 ${bound}。请到设置 → A站摸摸 → 流程与定时里绑定当前会话，或用绑定会话来调用。` }
+            const err = { ok: false, error: `会话不匹配：当前会话 ${sid}，已绑定的会话是 ${bound}。请到设置 → A站摸摸 → 流程与定时里绑定当前会话，或用绑定会话来调用。` }
+            logOut(err)
+            return err
           }
           if (last && sid !== last) {
-            return { ok: false, error: `会话不匹配：当前会话 ${sid}，上一次使用的会话是 ${last}。插件只认绑定的那个会话，请先绑定当前会话。` }
+            const err = { ok: false, error: `会话不匹配：当前会话 ${sid}，上一次使用的会话是 ${last}。插件只认绑定的那个会话，请先绑定当前会话。` }
+            logOut(err)
+            return err
           }
           try { writeFileSync(join(DATA_DIR, 'wake-target.json'), JSON.stringify({ sessionId: sid, at: Date.now() })) } catch {}
         }
         if (!featureOn(key)) {
-          return { ok: false, error: `「${key}」在设置 → 插件 → A站摸摸 里被关掉了` }
+          const err = { ok: false, error: `「${key}」在设置 → 插件 → A站摸摸 里被关掉了` }
+          logOut(err)
+          return err
         }
         // 只读模式：全局禁写，防止「本来只想看看」的时候手滑发出去
         if (getSettings().readOnly === true && WRITE_TOOLS.has(definition.name)) {
@@ -526,10 +564,19 @@ export function apply(ctx, config) {
           const readOnlyMobile = definition.name === 'acfun_mobile' &&
             ['status', 'tasks', 'screenshot', 'mine', 'fans', 'messages'].includes(args?.action)
           if (!readOnlyMobile) {
-            return { ok: false, error: `只读模式开着（settings.readOnly = true），${definition.name} 被拒。真要动就去关掉。` }
+            const err = { ok: false, error: `只读模式开着（settings.readOnly = true），${definition.name} 被拒。真要动就去关掉。` }
+            logOut(err)
+            return err
           }
         }
-        return definition.execute(args, exec)
+        try {
+          const out = await definition.execute(args, exec)
+          logOut(out)
+          return out
+        } catch (e) {
+          oplogLine('[' + brief + '] → 异常：' + String(e && e.message || e).slice(0, 100))
+          throw e
+        }
       },
     }
     toolImpls.set(definition.name, wrapped)
@@ -1846,8 +1893,8 @@ export function apply(ctx, config) {
           break
         }
       }
-      if (!oneShot && remaining > 0 && given > 0) results.push({ name: t.name, uid: t.uid, remaining, note: '还差 ' + remaining + ' 根，稿件不够了' })
-      if (!oneShot && given === 0) results.push({ name: t.name, uid: t.uid, skipped: true, reason: '没有还没投过的稿件' })
+      if (remaining > 0 && given > 0) results.push({ name: t.name, uid: t.uid, remaining, note: '还差 ' + remaining + ' 根，稿件/动态不够了' })
+      if (given === 0) results.push({ name: t.name, uid: t.uid, skipped: true, reason: '他投过的稿件/动态都回过了，没新的可投' })
     }
     return { ok: true, action: 'return', results }
   }
@@ -5374,6 +5421,7 @@ export function apply(ctx, config) {
     return ''
   }
   async function wakeSession(text, opts = {}) {
+    oplogLine('[wake] ' + String(text || '').slice(0, 80))
     const logWake = (r) => { try { appendFileSync(join(DATA_DIR, 'wake-log.jsonl'), JSON.stringify({ t: Date.now(), text: String(text || '').slice(0, 60), ...r }) + '\n') } catch {} }
     try {
       if (getSettings().proactive && getSettings().proactive.selfWake === false) return { ok: false, skipped: true }
@@ -5477,6 +5525,7 @@ export function apply(ctx, config) {
       if (state[id] === key) continue
       state[id] = key
       changed = true
+      oplogLine('[cron] ' + id)
       try { wakeSession(r.prompt || ('定时任务：' + id)) } catch {}
       try { db.saveAction('cron', id, String(r.prompt || '').slice(0, 120)) } catch {}
     }
