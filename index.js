@@ -243,7 +243,10 @@ export function apply(ctx, config) {
             const r = await bananaAutoReturn({ name: job.name, fromAuto: true })
             const results = r.results || []
             const parts = results.map((x) =>
-              x.skipped ? '跳过：' + (x.reason || '') : x.error ? '失败：' + x.error : '投' + (x.type || '') + ' ' + (x.id || '') + ' ' + (x.count || 0) + '根')
+              x.skipped ? '跳过：' + (x.reason || '')
+                : x.error ? '失败：' + x.error
+                : x.remaining != null ? '还差 ' + x.remaining + ' 根'
+                : '投' + (x.type || '') + ' ' + (x.id || '') + ' ' + (x.count || 0) + '根')
             const line = job.name + '：' + (parts.join('；') || '没有要回的')
             const t = new Date().toLocaleString('zh-CN', { hour12: false })
             try { appendFileSync(join(DATA_DIR, '回蕉日志.md'), '- ' + t + ' ' + line + '\n') } catch {}
@@ -1877,7 +1880,7 @@ export function apply(ctx, config) {
     const requireBadge = cfg.requireBadge !== false
     const ratioRaw = Number(cfg.ratio)
     const ratio = ratioRaw > 0 ? ratioRaw : 1
-    const typeList = (Array.isArray(cfg.autoTypes) && cfg.autoTypes.length ? cfg.autoTypes : ['article', 'video', 'moment'])
+    const typeList = (Array.isArray(cfg.autoTypes) ? cfg.autoTypes : ['article', 'video', 'moment'])
       .map((x) => String(x))
       .filter((x) => x === 'article' || x === 'video' || x === 'moment')
 
@@ -5665,15 +5668,6 @@ export function apply(ctx, config) {
       } catch {}
       if (!b.lastPushAt) b.lastPushAt = now
 
-      // 私信：还是即时推
-      if (dList.length) {
-        const lines = dList.map((d) => '私信 ' + (d.user || '?') + '：' + String(d.content || '').slice(0, 60))
-        const prompt = 'A站消息监听发现新私信 ' + dList.length + ' 条：' + lines.join('；') + '。调 acfun_dm 看/回。'
-        writeFileSync(wp, JSON.stringify({ id: 'watch-' + now, after_seconds: 5, respect_quiet_hours: false, prompt }, null, 2) + '\n')
-        try { wakeSession(prompt) } catch {}
-        return syncProactiveSchedule()
-      }
-
       // 评论计数：每收到一条 +1，攒够 commentBatch（默认 5）或满 maxWaitMinutes（默认 120）再统一推；推完清空
       if (cList.length && Number(totalNew) > 0) {
         const seen = new Set(b.items.map((x) => x.key))
@@ -5687,6 +5681,17 @@ export function apply(ctx, config) {
           })
           b.count++
         }
+        try { writeFileSync(bp, JSON.stringify(b, null, 2) + '\n') } catch {}
+      }
+
+      // 私信：还是即时推（不动还没攒够的评论）
+      if (dList.length) {
+        const lines = dList.map((d) => '私信 ' + (d.user || '?') + '：' + String(d.content || '').slice(0, 60))
+        const prompt = 'A站消息监听发现新私信 ' + dList.length + ' 条：' + lines.join('；') + '。调 acfun_dm 看/回。'
+        writeFileSync(wp, JSON.stringify({ id: 'watch-' + now, after_seconds: 5, respect_quiet_hours: false, prompt }, null, 2) + '\n')
+        try { wakeSession(prompt) } catch {}
+        try { writeFileSync(bp, JSON.stringify(b, null, 2) + '\n') } catch {}
+        return syncProactiveSchedule()
       }
 
       let prompt = ''
