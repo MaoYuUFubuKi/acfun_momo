@@ -964,6 +964,12 @@ window.__ModuleLoader__.load({
             value: settings.bananaReturn?.ratio ?? 1,
             onChange: (v) => update('bananaReturn.ratio', Number(v) > 0 ? Number(v) : 1),
           }),
+          h(Field, {
+            label: '香蕉低于这个数就停止自动回蕉',
+            type: 'number',
+            value: settings.bananaReturn?.minBanana ?? 100,
+            onChange: (v) => update('bananaReturn.minBanana', Math.max(0, Number(v) || 0)),
+          }),
         ),
 
         h('div', { style: groupStyle },

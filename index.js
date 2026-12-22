@@ -210,6 +210,22 @@ export function apply(ctx, config) {
         while (autoReturnQueue.length) {
           const job = autoReturnQueue.shift()
           try {
+            // 香蕉太低就不自动回了，先攒着
+            const minB = Math.max(0, Number((getSettings().bananaReturn || {}).minBanana) || 0)
+            let bal = null
+            try {
+              const info = await client.accountStatus('self')
+              bal = typeof info?.banana === 'number' ? info.banana : null
+            } catch {}
+            if (minB > 0 && bal !== null && bal < minB) {
+              const msg = '香蕉只剩 ' + bal + ' 根（低于 ' + minB + '），自动回蕉暂停'
+              const t = new Date().toLocaleString('zh-CN', { hour12: false })
+              try { appendFileSync(join(DATA_DIR, '回蕉日志.md'), '- ' + t + ' ' + job.name + '：' + msg + '\n') } catch {}
+              try { db.saveAction('banana-auto', job.name, msg) } catch {}
+              oplogLine('[auto-return] ' + job.name + '：' + msg)
+              try { db.markReplied({ keys: job.keys || [] }) } catch {}
+              continue
+            }
             const r = await bananaAutoReturn({ name: job.name })
             const results = r.results || []
             const parts = results.map((x) =>
