@@ -279,6 +279,14 @@ export function apply(ctx, config) {
       } catch {}
       for (const f of fresh) { try { db.saveAction('watch', f.key, String(f.detail || '').slice(0, 120)) } catch {} }
     }
+    // 点赞通知：只记录（上面已写 db.notices/actions），直接标已回，不推给会话也不计数
+    {
+      const likes = fresh.filter((x) => x.tab === '赞')
+      if (likes.length) {
+        try { db.markReplied({ keys: likes.map((x) => x.key) }) } catch {}
+        for (let i = fresh.length - 1; i >= 0; i--) if (fresh[i].tab === '赞') fresh.splice(i, 1)
+      }
+    }
     // 自动回蕉：新礼物通知直接还，不再推送叫醒
     if (fresh.length && (getSettings().bananaReturn || {}).auto === true) {
       const gifts = fresh.filter((x) => x.tab === '礼物')
