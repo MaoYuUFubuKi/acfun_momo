@@ -5590,18 +5590,64 @@ export function apply(ctx, config) {
       const wp = join(DATA_DIR, 'watch-wake.json')
       const cList = Array.isArray(fresh) ? fresh : []
       const dList = Array.isArray(dms) ? dms : []
-      const hasNew = (cList.length > 0 && Number(totalNew) > 0) || dList.length > 0
-      if (hasNew) {
-        const lines = []
-        if (cList.length > 0 && Number(totalNew) > 0) lines.push(...cList.map((f) => f.detail ? f.detail : `《${f.title || '无标题'}》+${f.delta}（现在 ${f.commentCount} 条）`))
-        for (const d of dList) lines.push(`私信 ${d.user || '?'}：${String(d.content || '').slice(0, 60)}`)
-        const count = (Number(totalNew) || 0) + dList.length
-        const details = lines.join('；')
-        const rules = readRules()
-        let prompt = `A站消息监听发现新动静 ${count} 条：${details}。调 acfun_patrol 或 acfun_comments 看上下文，私信用 acfun_dm 看/回。`
-        const ev = rules && (rules.rules || []).find((r) => r && (r.on === 'event' || r.event) && (r.event || '') === 'new_comment')
-        if (ev && ev.prompt) prompt = String(ev.prompt).replaceAll('{{count}}', String(count)).replaceAll('{{details}}', details)
-        writeFileSync(wp, JSON.stringify({ id: 'watch-' + Date.now(), after_seconds: 5, respect_quiet_hours: false, prompt }, null, 2) + '\n')
+      const cfg = getSettings().watch || {}
+      const batchN = Math.max(1, Number(cfg.commentBatch) || 5)
+      const batchMs = Math.max(60_000, (Number(cfg.maxWaitMinutes) || 120) * 60_000)
+      const now = Date.now()
+      const bp = join(DATA_DIR, 'watch-batch.json')
+      let b = { items: [], count: 0, lastPushAt: now }
+      try {
+        const j = JSON.parse(readFileSync(bp, 'utf8'))
+        if (j && typeof j === 'object') {
+          b = {
+            items: Array.isArray(j.items) ? j.items : [],
+            count: Number(j.count) || 0,
+            lastPushAt: Number(j.lastPushAt) || now,
+          }
+        }
+      } catch {}
+      if (!b.lastPushAt) b.lastPushAt = now
+
+      // 私信：还是即时推
+      if (dList.length) {
+        const lines = dList.map((d) => '私信 ' + (d.user || '?') + '：' + String(d.content || '').slice(0, 60))
+        const prompt = 'A站消息监听发现新私信 ' + dList.length + ' 条：' + lines.join('；') + '。调 acfun_dm 看/回。'
+        writeFileSync(wp, JSON.stringify({ id: 'watch-' + now, after_seconds: 5, respect_quiet_hours: false, prompt }, null, 2) + '\n')
+        try { wakeSession(prompt) } catch {}
+        return syncProactiveSchedule()
+      }
+
+      // 评论计数：每收到一条 +1，攒够 commentBatch（默认 5）或满 maxWaitMinutes（默认 120）再统一推；推完清空
+      if (cList.length && Number(totalNew) > 0) {
+        const seen = new Set(b.items.map((x) => x.key))
+        for (const f of cList) {
+          const key = f.key || (String(f.detail || '') + '|' + String(f.time || ''))
+          if (seen.has(key)) continue
+          seen.add(key)
+          b.items.push({
+            key,
+            detail: f.detail ? f.detail : '《' + (f.title || '无标题') + '》+' + (f.delta || 1) + '（现在 ' + (f.commentCount ?? '?') + ' 条）',
+          })
+          b.count++
+        }
+      }
+
+      let prompt = ''
+      if (b.count >= batchN || now - b.lastPushAt >= batchMs) {
+        if (b.count > 0) {
+          const details = b.items.map((x) => x.detail).join('；')
+          prompt = '《流程.md》一、七类消息 / 二、巡视第4步：消息监听说有新动静 ' + b.count + ' 条（' + details + '）。去读上下文：评论按楼回（acfun_comment）；私信看情况用 acfun_dm 回；纯表情、纯标点、无意义单字、骂人话不回，标掉（acfun_notice_ack）。'
+          const rules = readRules()
+          const ev = rules && (rules.rules || []).find((r) => r && (r.on === 'event' || r.event) && (r.event || '') === 'new_comment')
+          if (ev && ev.prompt) prompt = String(ev.prompt).replaceAll('{{count}}', String(b.count)).replaceAll('{{details}}', details)
+        } else {
+          prompt = '《流程.md》提示：已经两个小时没收到新评论了。去翻翻其他人的帖子，挑几条评论、投点蕉；视频帖子截图看几张就行。'
+        }
+        b = { items: [], count: 0, lastPushAt: now }
+      }
+      try { writeFileSync(bp, JSON.stringify(b, null, 2) + '\n') } catch {}
+      if (prompt) {
+        writeFileSync(wp, JSON.stringify({ id: 'watch-' + now, after_seconds: 5, respect_quiet_hours: false, prompt }, null, 2) + '\n')
         try { wakeSession(prompt) } catch {}
       } else if (existsSync(wp)) {
         unlinkSync(wp)
@@ -5611,7 +5657,6 @@ export function apply(ctx, config) {
       return { ok: false, error: String(e && e.message || e) }
     }
   }
-
   ctx.effect(() => {
     try { syncProactiveSchedule() } catch {}
   })
