@@ -5703,7 +5703,11 @@ export function apply(ctx, config) {
           const ev = rules && (rules.rules || []).find((r) => r && (r.on === 'event' || r.event) && (r.event || '') === 'new_comment')
           if (ev && ev.prompt) prompt = String(ev.prompt).replaceAll('{{count}}', String(b.count)).replaceAll('{{details}}', details)
         } else {
-          prompt = '《流程.md》提示：已经两个小时没收到新评论了。去翻翻其他人的帖子，挑几条评论、投点蕉；视频帖子截图看几张就行。'
+          // 夜里只巡逻，不推「去逛别人帖子」；等白天（8:00-20:00）再推
+          const hh = new Date().getHours()
+          if (hh >= 8 && hh < 20) {
+            prompt = '《流程.md》提示：已经两个小时没收到新评论了。去翻翻其他人的帖子，挑几条评论、投点蕉；视频帖子截图看几张就行。'
+          }
         }
         b = { items: [], count: 0, lastPushAt: now }
       }
