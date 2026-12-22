@@ -933,6 +933,40 @@ window.__ModuleLoader__.load({
         ),
 
         h('div', { style: groupStyle },
+          h(SectionTitle, null, '回蕉'),
+          h('div', { style: { marginBottom: 10 } },
+            h(Toggle, {
+              checked: settings.bananaReturn?.auto === true,
+              onChange: (v) => update('bananaReturn.auto', v),
+              label: '自动回蕉（收到礼物自动还，不再叫我会话）',
+            }),
+          ),
+          h('div', { style: { fontSize: 12, opacity: 0.72, margin: '0 0 6px' } }, '回蕉方式（可多选）'),
+          h('div', { style: { display: 'flex', gap: 14, flexWrap: 'wrap', marginBottom: 10 } },
+            [['moment', '动态'], ['video', '视频'], ['article', '文章']].map(([k, label]) => {
+              const cur = Array.isArray(settings.bananaReturn?.autoTypes) ? settings.bananaReturn.autoTypes : ['article', 'video', 'moment']
+              return h(Toggle, {
+                key: 'bt-' + k,
+                checked: cur.includes(k),
+                onChange: (v) => {
+                  const next = new Set(cur)
+                  if (v) next.add(k); else next.delete(k)
+                  const out = ['moment', 'video', 'article'].filter((t) => next.has(t))
+                  update('bananaReturn.autoTypes', out)
+                },
+                label,
+              })
+            }),
+          ),
+          h(Field, {
+            label: '回蕉比例（收到 N 根还 N×比例，结果不满 1 按 1 算）',
+            type: 'number',
+            value: settings.bananaReturn?.ratio ?? 1,
+            onChange: (v) => update('bananaReturn.ratio', Number(v) > 0 ? Number(v) : 1),
+          }),
+        ),
+
+        h('div', { style: groupStyle },
           h(SectionTitle, null, '流程与定时'),
           h('p', { style: { fontSize: 12, opacity: 0.72, margin: '0 0 12px', lineHeight: 1.7 } },
             '这一块管“什么时候干什么”。流程文件（flow.json）是 acfun_flow 直接跑的步骤表；触发规则文件（trigger.json）决定 cron 到点和有事件时什么时候叫醒我；定时计划文件（proactive-schedule.json）是规则转出来的计划副本，留着备查；巡逻状态文件（patrol-state.json）是巡逻记住“上次看过谁”；消息监听定时读消息中心，新动静写进 state 并叫醒我。'),

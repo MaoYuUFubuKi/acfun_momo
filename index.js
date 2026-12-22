@@ -191,6 +191,39 @@ export function apply(ctx, config) {
       writeFileSync(watchStatePath(), JSON.stringify(v, null, 2), { mode: 0o600 })
     } catch {}
   }
+  // ── 自动回蕉队列：收到礼物通知自己还，不叫醒会话 ──
+  const autoReturnQueue = []
+  let autoReturnBusy = false
+  function enqueueAutoReturn(jobs) {
+    for (const j of jobs || []) autoReturnQueue.push(j)
+    if (autoReturnBusy) return
+    autoReturnBusy = true
+    ;(async () => {
+      try {
+        while (autoReturnQueue.length) {
+          const job = autoReturnQueue.shift()
+          try {
+            const r = await bananaAutoReturn({ name: job.name })
+            const results = r.results || []
+            const parts = results.map((x) =>
+              x.skipped ? '跳过：' + (x.reason || '') : x.error ? '失败：' + x.error : '投' + (x.type || '') + ' ' + (x.id || '') + ' ' + (x.count || 0) + '根')
+            const line = job.name + '：' + (parts.join('；') || '没有要回的')
+            const t = new Date().toLocaleString('zh-CN', { hour12: false })
+            try { appendFileSync(join(DATA_DIR, '回蕉日志.md'), '- ' + t + ' ' + line + '\n') } catch {}
+            try { db.saveAction('banana-auto', job.name, line.slice(0, 200)) } catch {}
+            oplogLine('[auto-return] ' + line.slice(0, 80))
+            try { db.markReplied({ keys: job.keys || [] }) } catch {}
+          } catch (e) {
+            const msg = String(e && e.message || e)
+            try { db.saveAction('banana-auto', job.name, '失败：' + msg) } catch {}
+            oplogLine('[auto-return] ' + job.name + ' 失败：' + msg.slice(0, 60))
+            try { db.markReplied({ keys: job.keys || [] }) } catch {}
+          }
+        }
+      } finally { autoReturnBusy = false }
+    })()
+  }
+
   async function watchTick() {
     const tabs = ['comment', 'like', 'at', 'gift', 'notice', 'system']
     const tabLabels = new Set(['评论', '赞', '@我的', '礼物', '站内公告', '系统通知'])
@@ -245,6 +278,14 @@ export function apply(ctx, config) {
         db.saveNotices(fresh.map((f) => ({ key: f.key, tab: f.tab, user: f.user, time: f.time, action: f.action, content: f.content })))
       } catch {}
       for (const f of fresh) { try { db.saveAction('watch', f.key, String(f.detail || '').slice(0, 120)) } catch {} }
+    }
+    // 自动回蕉：新礼物通知直接还，不再推送叫醒
+    if (fresh.length && (getSettings().bananaReturn || {}).auto === true) {
+      const gifts = fresh.filter((x) => x.tab === '礼物')
+      if (gifts.length) {
+        try { enqueueAutoReturn(gifts.map((g) => ({ name: g.user, keys: [g.key] }))) } catch {}
+        for (let i = fresh.length - 1; i >= 0; i--) if (fresh[i].tab === '礼物') fresh.splice(i, 1)
+      }
     }
     const state = {
       ...prev,
@@ -1774,8 +1815,14 @@ export function apply(ctx, config) {
     const oneToOneMax = Number(cfg.oneToOneMax) || 10
     const perArticle = Math.max(1, Number(cfg.perArticle) || 5)
     const maxArticles = Math.max(1, Number(cfg.maxArticles) || 6)
+    const maxMoments = Math.max(1, Number(cfg.maxMoments) || 12)
     const askCount = Math.max(1, Number(cfg.ask) || 3)
     const requireBadge = cfg.requireBadge !== false
+    const ratioRaw = Number(cfg.ratio)
+    const ratio = ratioRaw > 0 ? ratioRaw : 1
+    const typeList = (Array.isArray(cfg.autoTypes) && cfg.autoTypes.length ? cfg.autoTypes : ['article', 'video', 'moment'])
+      .map((x) => String(x))
+      .filter((x) => x === 'article' || x === 'video' || x === 'moment')
 
     // 先拉一次礼物入账，账本才是新的
     try {
@@ -1804,8 +1851,8 @@ export function apply(ctx, config) {
       let todo = 0
       let note = ''
       if (delta > 0) {
-        todo = delta
-        note = delta <= oneToOneMax ? `投给我 ${b.inSum} 根，1:1 还 ${delta} 根` : `还欠 ${delta} 根，翻稿件补`
+        todo = Math.max(1, Math.ceil(delta * ratio - 1e-9))
+        note = `投给我 ${b.inSum} 根，按 ${ratio} 倍还 ${todo} 根`
       } else if (uid) {
         let badge = 0
         try { badge = (await client.badgeCount(t.uid, signal)) ?? 0 } catch {}
@@ -1820,47 +1867,48 @@ export function apply(ctx, config) {
       if (!t.uid) { results.push({ name: t.name, uid: t.uid, skipped: true, reason: '不知道对方 uid，翻不了稿件' }); continue }
 
       const works = []
-      for (const resourceType of [3, 2]) {
-        try {
-          const r = await client.contributeList(account, { resourceType, authorId: t.uid }, signal)
-          for (const it of r.items || []) {
-            if (!it || !it.id) continue
-            works.push({ id: it.id, title: it.title || '', type: resourceType === 3 ? 'article' : 'video' })
-          }
-        } catch {}
+      for (const tp of typeList) {
+        if (tp === 'article' || tp === 'video') {
+          const resourceType = tp === 'article' ? 3 : 2
+          try {
+            const r = await client.contributeList(account, { resourceType, authorId: t.uid }, signal)
+            for (const it of r.items || []) {
+              if (!it || !it.id) continue
+              works.push({ id: it.id, title: it.title || '', type: tp })
+            }
+          } catch {}
+        }
       }
-      let momentsMode = false
-      if (!works.length) {
+      if (typeList.includes('moment')) {
         try {
           const d = await client.userDynamics(t.uid, {}, signal)
           for (const it of d.items || []) {
             if (it.type === 'moment') works.push({ id: it.id, title: String(it.text || '').replace(/\s+/g, ' ').slice(0, 24), type: 'moment' })
           }
-          momentsMode = true
         } catch {}
       }
-      if (!works.length) { results.push({ name: t.name, uid: t.uid, skipped: true, reason: '他没有稿件，也没有动态可投' }); continue }
+      if (!works.length) { results.push({ name: t.name, uid: t.uid, skipped: true, reason: '他没有选中的回蕉方式可投' }); continue }
 
       const thrown = new Set((db.queryActions({ limit: 1000 }) || []).filter((r) => r.kind === 'banana').map((r) => r.target))
       let remaining = todo
       let given = 0
-      let tried = 0
-      const tmpCfg = getSettings().bananaReturn || {}
-      const maxMoments = Math.max(1, Number(tmpCfg.maxMoments) || 12)
-      const oneShot = delta > 0 && delta <= oneToOneMax
+      const used = { article: 0, video: 0, moment: 0 }
+      const oneShot = todo > 0 && todo <= oneToOneMax
       for (const w of works) {
         if (remaining <= 0) break
-        if (tried >= (momentsMode ? maxMoments : maxArticles)) break
+        if (w.type === 'moment') {
+          if (used.moment >= maxMoments) continue
+        } else if (used.article + used.video >= maxArticles) continue
         if (thrown.has(`${w.type}:${w.id}`)) continue
-        let count = momentsMode ? 1 : (oneShot ? remaining : Math.min(remaining, perArticle))
+        let count = w.type === 'moment' ? 1 : (oneShot ? remaining : Math.min(remaining, perArticle))
         // 单篇投蕉一次 1~5 根（投 7 报「赠予香蕉数量错误」是因为超了 5，不是倍数）
-        if (w.type === 'article' && count > 5) count = 5
+        if (w.type !== 'moment' && count > 5) count = 5
         if (dryRun) {
           results.push({ name: t.name, uid: t.uid, type: w.type, id: w.id, title: w.title, count, dryRun: true, note })
           thrown.add(`${w.type}:${w.id}`)
           remaining -= count
           given += count
-          tried++
+          used[w.type]++
           continue
         }
         try {
@@ -1885,8 +1933,8 @@ export function apply(ctx, config) {
           thrown.add(`${w.type}:${w.id}`)
           remaining -= real
           given += real
+          used[w.type]++
           results.push({ name: t.name, uid: t.uid, type: w.type, id: w.id, title: w.title, count: real, note })
-          tried++
           await new Promise((r) => setTimeout(r, 3000))
         } catch (e) {
           results.push({ name: t.name, uid: t.uid, type: w.type, id: w.id, error: String(e && e.message || e) })
@@ -1898,7 +1946,6 @@ export function apply(ctx, config) {
     }
     return { ok: true, action: 'return', results }
   }
-
   register({
     name: 'acfun_banana',
     description:
