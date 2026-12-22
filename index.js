@@ -199,6 +199,15 @@ export function apply(ctx, config) {
     } catch {}
   }
   // ── 自动回蕉队列：收到礼物通知自己还，不叫醒会话 ──
+  // 礼物通知里 user 字段是空的，送礼人名字在 action 里：「<名字> 给你的文章/视频/动态 ...」
+  function giftGiverName(g) {
+    const u = String((g && g.user) || '').trim()
+    if (u) return u
+    const s = String((g && (g.action || g.detail)) || '')
+    const m = s.match(/^(.+?)\s*给你的(?:文章|视频|动态)/) || s.match(/^(.+?)\s*给你投了/)
+    return m ? m[1].trim() : ''
+  }
+
   const autoReturnQueue = []
   let autoReturnBusy = false
   function enqueueAutoReturn(jobs) {
@@ -210,6 +219,11 @@ export function apply(ctx, config) {
         while (autoReturnQueue.length) {
           const job = autoReturnQueue.shift()
           try {
+            if (!job.name) {
+              try { appendFileSync(join(DATA_DIR, '回蕉日志.md'), '- ' + new Date().toLocaleString('zh-CN', { hour12: false }) + ' 跳过：礼物通知里认不出送礼人，没回\n') } catch {}
+              try { db.markReplied({ keys: job.keys || [] }) } catch {}
+              continue
+            }
             // 香蕉太低就不自动回了，先攒着
             const minB = Math.max(0, Number((getSettings().bananaReturn || {}).minBanana) || 0)
             let bal = null
@@ -226,7 +240,7 @@ export function apply(ctx, config) {
               try { db.markReplied({ keys: job.keys || [] }) } catch {}
               continue
             }
-            const r = await bananaAutoReturn({ name: job.name })
+            const r = await bananaAutoReturn({ name: job.name, fromAuto: true })
             const results = r.results || []
             const parts = results.map((x) =>
               x.skipped ? '跳过：' + (x.reason || '') : x.error ? '失败：' + x.error : '投' + (x.type || '') + ' ' + (x.id || '') + ' ' + (x.count || 0) + '根')
@@ -314,7 +328,16 @@ export function apply(ctx, config) {
     if (fresh.length && (getSettings().bananaReturn || {}).auto === true) {
       const gifts = fresh.filter((x) => x.tab === '礼物')
       if (gifts.length) {
-        try { enqueueAutoReturn(gifts.map((g) => ({ name: g.user, keys: [g.key] }))) } catch {}
+        const jobs = []
+        for (const g of gifts) {
+          const nm = giftGiverName(g)
+          if (nm) jobs.push({ name: nm, keys: [g.key] })
+          else {
+            try { db.saveAction('banana-auto', g.key, '礼物通知里认不出送礼人，跳过') } catch {}
+            try { db.markReplied({ keys: [g.key] }) } catch {}
+          }
+        }
+        if (jobs.length) { try { enqueueAutoReturn(jobs) } catch {} }
         for (let i = fresh.length - 1; i >= 0; i--) if (fresh[i].tab === '礼物') fresh.splice(i, 1)
       }
     }
@@ -1841,7 +1864,10 @@ export function apply(ctx, config) {
   // ── 8. 香蕉：投蕉 + 台账，一个工具，一个库 ────────────────────
   // 主人 2026-12-07 定：别拆成两个工具，用 action 区分；
   // 投出去的、别人投进来的，全记在同一个 banana_ledger 表里。
-  async function bananaAutoReturn({ account = 'self', uid, name, dryRun = false, signal } = {}) {
+  async function bananaAutoReturn({ account = 'self', uid, name, dryRun = false, signal, fromAuto = false } = {}) {
+    if (fromAuto && !uid && !name) {
+      return { ok: false, action: 'return', results: [{ skipped: true, reason: '缺送礼人名字/uid，不瞎回（会回给所有欠蕉的人）' }] }
+    }
     const cfg = getSettings().bananaReturn || {}
     const oneToOneMax = Number(cfg.oneToOneMax) || 10
     const perArticle = Math.max(1, Number(cfg.perArticle) || 5)
