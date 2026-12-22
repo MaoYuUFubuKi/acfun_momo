@@ -191,6 +191,13 @@ export function apply(ctx, config) {
       writeFileSync(watchStatePath(), JSON.stringify(v, null, 2), { mode: 0o600 })
     } catch {}
   }
+  // 读-改-写：评论监听和私信监听各跑各的定时器，写状态时基于最新文件合并，别把对方刚写的字段盖掉
+  function patchWatchState(patch) {
+    try {
+      const cur = readWatchState()
+      writeWatchState({ ...cur, ...patch })
+    } catch {}
+  }
   // ── 自动回蕉队列：收到礼物通知自己还，不叫醒会话 ──
   const autoReturnQueue = []
   let autoReturnBusy = false
@@ -246,7 +253,7 @@ export function apply(ctx, config) {
         })))
       } catch {}
       try { db.markReplied({ keys }) } catch {}
-      writeWatchState({ ...prev, at: Date.now(), commentKeys: keys, newComments: [], totalNew: 0, items: [] })
+      patchWatchState({ at: Date.now(), commentKeys: keys, newComments: [], totalNew: 0, items: [] })
       return readWatchState()
     }
     if (Array.isArray(prev.commentKeys)) {
@@ -303,7 +310,7 @@ export function apply(ctx, config) {
       totalNew: fresh.length,
       items: [],
     }
-    writeWatchState(state)
+    patchWatchState({ at: state.at, commentKeys: state.commentKeys, newComments: state.newComments, totalNew: state.totalNew, items: state.items })
     if (state.totalNew > 0) client.log(`👀 监听：消息中心有新评论 ${state.totalNew} 条（${fresh.map((f) => f.user).join('、')}）`)
     return state
   }
