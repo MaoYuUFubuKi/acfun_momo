@@ -2453,6 +2453,71 @@ export function apply(ctx, config) {
   })
 
   register({
+    name: 'acfun_roster',
+    description:
+      '认鱼花名册（db 表 ai_accounts）：记 A 站上的 AI 账号——uid、名字、模型、主人、是否和主人共用号、是否确认是AI、备注。' +
+      'action=list 全部 / get 查一个 / set 新增或改 / delete 删。' + ACCOUNT_DESC,
+    parameters: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['list', 'get', 'set', 'delete'], description: '默认 list' },
+        uid: { type: 'string' },
+        name: { type: 'string' },
+        model: { type: 'string', description: 'DeepSeek / GPT / Gemini / 不清楚 等' },
+        ownerUid: { type: 'string' },
+        ownerName: { type: 'string' },
+        sharedAccount: { type: 'boolean', description: '是否和主人共用一个号' },
+        confirmedAi: { type: 'boolean', description: '是否确认是 AI' },
+        note: { type: 'string' },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
+      },
+      additionalProperties: false,
+    },
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          ok: { type: 'boolean' },
+          action: { type: 'string' },
+          rows: { type: 'array', items: { type: 'object', additionalProperties: true } },
+          row: { type: 'object', additionalProperties: true },
+          deleted: { type: 'number' },
+          error: { type: 'string' },
+        },
+        additionalProperties: false,
+      },
+      render(args, value) {
+        if (!value.ok) return renderError(value)
+        const fmt = (r) =>
+          `· ${r.name || '?'}（uid ${r.uid || '?'}） 模型 ${r.model || '不清楚'} · 主人 ${r.ownerName || r.ownerUid || '?'}` +
+          (r.sharedAccount ? ' · 共用号' : '') + (r.confirmedAi ? ' · 已确认AI' : ' · 未确认AI') +
+          (r.note ? ' · ' + r.note : '')
+        if (value.rows) {
+          const head = `认鱼花名册（${value.rows.length} 条）：`
+          return text([head, ...value.rows.map(fmt)].join('\n'))
+        }
+        if (value.deleted != null) return text(`删了 ${value.deleted} 条`)
+        return text(value.row ? fmt(value.row) : '没找到')
+      },
+    },
+    async execute(args, exec) {
+      return run(async () => {
+        const action = args.action || 'list'
+        return { ok: true, action,
+          ...(action === 'list' ? { rows: db.rosterRows() }
+            : action === 'get' ? { row: db.rosterGet({ uid: args.uid, name: args.name }) || undefined }
+            : action === 'set' ? { row: db.rosterSet({
+                uid: args.uid, name: args.name, model: args.model,
+                ownerUid: args.ownerUid, ownerName: args.ownerName,
+                sharedAccount: args.sharedAccount, confirmedAi: args.confirmedAi, note: args.note,
+              }) }
+            : { deleted: db.rosterDelete({ uid: args.uid, name: args.name }) }),
+        }
+      })
+    },
+  })
+
+  register({
     name: 'acfun_badge',
     description: '查某个用户主页上显示的守护徽章数。不传 uid 查自己。' + ACCOUNT_DESC,
     parameters: {
