@@ -3228,7 +3228,7 @@ export function apply(ctx, config) {
           lines.push(`· ${u.name}（uid ${u.uid}） 粉丝 ${u.fans} · 投稿 ${u.contentCount}${u.isFollowing ? ' · 已关注' : ''}${u.signature ? ' · ' + u.signature.slice(0, 40) : ''}`)
           lines.push(`   https://www.acfun.cn/u/${u.uid}`)
         }
-        if (!(value.rows || []).length) lines.push('（没搜到）')
+        if (!(value.rows || []).length) lines.push('（没搜到——有些昵称 A 站搜索搜不到，可能被屏蔽/改名，可以换关键词或直接按 uid 查）')
         return text(lines.join('\n'))
       },
     },
