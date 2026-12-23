@@ -90,6 +90,9 @@
 | `docs/规则说明.md` | `规则.json` 每个字段的说明 |
 | `docs/流程说明.md` | `data/flow.json` 的字段说明（`acfun_flow` 用） |
 | `docs/trigger说明.md` | `trigger.json` 的字段说明（`proactive.rules` 指向的文件） |
+| `docs/trigger.example.json` | `trigger.json` 的通用示例（不含个人会话/定时） |
+| `docs/acfun-ops.example.json` | `acfun-ops.json` 的通用模板 |
+| `docs/acfun-ops说明.md` | `acfun-ops.json` 每个字段的说明 |
 | `data/flow.json` | `acfun_flow` 直接跑的步骤表示例 |
 
 ## 设置页配置项

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "flow": "流程.md",
+  "time_zone": "Asia/Shanghai",
+  "rules": [
+    {
+      "id": "watch-new-comment",
+      "name": "收到新评论就提醒",
+      "on": "event",
+      "event": "new_comment",
+      "poll": { "by": "watch", "every_seconds": 180 },
+      "prompt": "有新评论 {{count}} 条（{{details}}），按流程处理。",
+      "tools": ["acfun_comments", "acfun_comment", "acfun_notice_ack"]
+    },
+    {
+      "id": "daily-check",
+      "name": "每天固定时间巡检",
+      "on": "cron",
+      "cron": "0 9 * * *",
+      "respect_quiet_hours": true,
+      "flow_sections": ["巡视"],
+      "prompt": "按流程做一轮巡检。",
+      "tools": ["acfun_patrol"]
+    }
+  ]
+}
