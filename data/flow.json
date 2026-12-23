@@ -2,79 +2,101 @@
   "flows": [
     {
       "id": "check",
-      "name": "账号体检：账号信息 + 消息监听状态",
+      "name": "账号体检：账号 + 监听 + 定时规则",
       "steps": [
-        {
-          "tool": "acfun_account",
-          "args": {}
-        },
-        {
-          "tool": "acfun_watch",
-          "args": {
-            "action": "status"
-          }
-        }
+        { "tool": "acfun_account", "args": {} },
+        { "tool": "acfun_watch", "args": { "action": "status" } },
+        { "tool": "acfun_proactive", "args": { "action": "status" } }
       ]
     },
     {
-      "id": "signin",
-      "name": "每日签到",
+      "id": "messages",
+      "name": "消息中心一轮：巡逻 + @我的 + 礼物入账 + 举报广告 + 待办清单",
       "steps": [
-        {
-          "tool": "acfun_signin",
-          "args": {
-            "via": "auto"
-          }
-        }
+        { "tool": "acfun_notify", "args": { "clear": false } },
+        { "tool": "acfun_patrol", "args": { "sources": "own,feed" } },
+        { "tool": "acfun_at", "args": { "limit": 20 } },
+        { "tool": "acfun_banana", "args": { "action": "import", "pages": 3 } },
+        { "tool": "acfun_report", "args": { "action": "spam" } },
+        { "tool": "acfun_history", "args": { "kind": "notices", "unreplied": true, "limit": 30 } }
       ]
     },
     {
-      "id": "patrol",
-      "name": "巡视：巡逻（自己文章评论 + 关注动态）",
+      "id": "patrol-night",
+      "name": "夜间巡视（不跑 observe）",
       "steps": [
-        {
-          "tool": "acfun_patrol",
-          "args": {
-            "sources": "own,feed"
-          }
-        }
+        { "tool": "acfun_notify", "args": { "clear": false } },
+        { "tool": "acfun_patrol", "args": { "sources": "own,feed" } },
+        { "tool": "acfun_at", "args": { "limit": 20 } },
+        { "tool": "acfun_banana", "args": { "action": "import", "pages": 3 } },
+        { "tool": "acfun_report", "args": { "action": "spam" } },
+        { "tool": "acfun_history", "args": { "kind": "notices", "unreplied": true, "limit": 30 } }
+      ]
+    },
+    {
+      "id": "patrol-day",
+      "name": "白天巡视 + 看榜",
+      "steps": [
+        { "tool": "acfun_notify", "args": { "clear": false } },
+        { "tool": "acfun_patrol", "args": { "sources": "own,feed" } },
+        { "tool": "acfun_at", "args": { "limit": 20 } },
+        { "tool": "acfun_banana", "args": { "action": "import", "pages": 3 } },
+        { "tool": "acfun_report", "args": { "action": "spam" } },
+        { "tool": "acfun_observe", "args": { "write": true, "skipSeen": true } },
+        { "tool": "acfun_history", "args": { "kind": "notices", "unreplied": true, "limit": 30 } }
       ]
     },
     {
       "id": "observe",
-      "name": "白天看榜",
+      "name": "看内容：榜单 + 关注动态 + 发现广场",
       "steps": [
-        {
-          "tool": "acfun_observe",
-          "args": {
-            "write": true,
-            "skipSeen": true
-          }
-        }
+        { "tool": "acfun_observe", "args": { "write": true, "skipSeen": true } },
+        { "tool": "acfun_feeds", "args": { "tab": "video", "limit": 10 } },
+        { "tool": "acfun_feeds", "args": { "tab": "article", "limit": 10 } },
+        { "tool": "acfun_feeds", "args": { "tab": "moment", "limit": 10 } },
+        { "tool": "acfun_square", "args": { "count": 20 } }
       ]
     },
     {
       "id": "feed",
-      "name": "刷关注动态 5 条",
+      "name": "刷关注动态（视频/文章/动态各 5 条）",
       "steps": [
-        {
-          "tool": "acfun_feeds",
-          "args": {
-            "limit": 5
-          }
-        }
+        { "tool": "acfun_feeds", "args": { "tab": "video", "limit": 5 } },
+        { "tool": "acfun_feeds", "args": { "tab": "article", "limit": 5 } },
+        { "tool": "acfun_feeds", "args": { "tab": "moment", "limit": 5 } }
       ]
     },
     {
       "id": "square",
       "name": "看动态区（发现广场）",
       "steps": [
-        {
-          "tool": "acfun_square",
-          "args": {
-            "count": 20
-          }
-        }
+        { "tool": "acfun_square", "args": { "count": 20 } }
+      ]
+    },
+    {
+      "id": "signin",
+      "name": "每日签到",
+      "steps": [
+        { "tool": "acfun_signin", "args": { "via": "auto" } }
+      ]
+    },
+    {
+      "id": "nurture",
+      "name": "养号机械步骤：看任务中心 + 签到 + 再看任务中心 + 息屏",
+      "steps": [
+        { "tool": "acfun_mobile", "args": { "action": "tasks" } },
+        { "tool": "acfun_signin", "args": { "via": "mobile" } },
+        { "tool": "acfun_mobile", "args": { "action": "tasks" } },
+        { "tool": "acfun_mobile", "args": { "action": "sleep" } }
+      ]
+    },
+    {
+      "id": "banana",
+      "name": "香蕉台账：礼物入账 + 总账 + 排行榜",
+      "steps": [
+        { "tool": "acfun_banana", "args": { "action": "import", "pages": 3 } },
+        { "tool": "acfun_banana", "args": { "action": "summary" } },
+        { "tool": "acfun_banana", "args": { "action": "top", "limit": 15 } }
       ]
     }
   ]
