@@ -2,7 +2,7 @@ node_modules/
 data/*
 !data/flow.json
 !data/emotions.json
-!data/acfun-ops.example.json
+!data/config.example.json
 *.log
 *.bak
 *.bak-*
