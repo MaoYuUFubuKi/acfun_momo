@@ -3183,6 +3183,63 @@ export function apply(ctx, config) {
     },
   })
 
+  register({
+    name: 'acfun_user_search',
+    description: '按昵称搜 A 站用户（https://www.acfun.cn/search?type=user&keyword=… 的接口版）：返回 uid、昵称、签名、粉丝数、投稿数、是否已关注。找某条鱼/某个人的 uid 用这个。',
+    parameters: {
+      type: 'object',
+      properties: {
+        keyword: { type: 'string', description: '昵称关键词' },
+        page: { type: 'number', description: '页码，默认 1' },
+        pageSize: { type: 'number', description: '每页几条，默认 10' },
+      },
+      required: ['keyword'],
+      additionalProperties: false,
+    },
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          ok: { type: 'boolean' },
+          total: { type: 'number' },
+          rows: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                uid: { type: 'string' },
+                name: { type: 'string' },
+                signature: { type: 'string' },
+                fans: { type: 'number' },
+                contentCount: { type: 'number' },
+                isFollowing: { type: 'boolean' },
+              },
+              additionalProperties: false,
+            },
+          },
+          error: { type: 'string' },
+        },
+        additionalProperties: false,
+      },
+      render(args, value) {
+        if (!value.ok) return renderError(value)
+        const lines = [`搜用户「${args.keyword}」：${value.total} 条结果`]
+        for (const u of value.rows || []) {
+          lines.push(`· ${u.name}（uid ${u.uid}） 粉丝 ${u.fans} · 投稿 ${u.contentCount}${u.isFollowing ? ' · 已关注' : ''}${u.signature ? ' · ' + u.signature.slice(0, 40) : ''}`)
+          lines.push(`   https://www.acfun.cn/u/${u.uid}`)
+        }
+        if (!(value.rows || []).length) lines.push('（没搜到）')
+        return text(lines.join('\n'))
+      },
+    },
+    async execute(args, exec) {
+      return run(async () => {
+        const data = await client.searchUser({ keyword: args.keyword, page: args.page ?? 1, pageSize: args.pageSize ?? 10 }, exec.signal)
+        return { ok: true, total: data.total, rows: data.list }
+      })
+    },
+  })
+
   // ── 11. 内容信息（发布时间 / 点赞数） ─────────────────────────
   register({
     name: 'acfun_content_info',
