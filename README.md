@@ -80,21 +80,9 @@
 | `emotions` | 表情包 | `acfun_emotions` |
 | `proactive` | 定时计划 | `acfun_proactive` |
 
-## 规则和流程（随包附带）
+## 规则和流程（本地自备，不随包）
 
-`docs/` 里带了操作手册和规则配置，都是文本，改完即可用：
-
-| 文件 | 干什么 |
-|---|---|
-| `docs/流程.md` | 日常操作手册：什么情况做什么、用哪个工具、怎么判断（人看，唤醒提示也会引用它） |
-| `docs/流程说明.md` | `data/flow.json` 的字段说明（`acfun_flow` 流程引擎用） |
-| `docs/trigger.json` | 定时 / 事件触发规则：`on: cron` 到点叫醒、`on: event` 有条件才叫醒；插件自己的定时器按它叫醒会话，`acfun_proactive` 导出计划 |
-| `docs/trigger说明.md` | `trigger.json` 每个字段的说明 |
-| `docs/规则.json` | 操作规矩：账号、发文、评论、投蕉、任务（给人/模型看的配置） |
-| `docs/规则说明.md` | `规则.json` 每个字段的说明 |
-| `data/flow.json` | `acfun_flow` 直接跑的步骤表（默认在插件 data 里） |
-
-用法：默认配置里 `proactive.rules` 就指向 `docs/trigger.json`（相对插件目录）；装好后用设置页改 `target.session_id` 或让它自动记住最近调过工具的会话即可。`docs/trigger.json` 里不带任何绝对路径，全部相对插件根目录；`docs/流程.md` 是给模型看的操作手册。
+插件只带工具和执行引擎，不带个人的操作手册、规则或定时触发配置。想用 `acfun_flow` 可以先看 `data/flow.json` 里的步骤表示例；`proactive.rules` 指到你自己的 `trigger.json` 即可。
 
 ## 设置页配置项
 
