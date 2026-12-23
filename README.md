@@ -89,6 +89,7 @@
 | `docs/规则.json` | 操作规则模板（账号、发文、评论、投蕉、任务）；`aiFish` 默认空数组 |
 | `docs/规则说明.md` | `规则.json` 每个字段的说明 |
 | `docs/流程.md` | 流程文档通用模板（简单的操作手册样例，复制到本地改） |
+| `docs/flow.md` | `flow.json` 的用法和示例流程说明 |
 | `docs/流程说明.md` | `data/flow.json` 的字段说明（`acfun_flow` 用） |
 | `docs/trigger说明.md` | `trigger.json` 的字段说明（`proactive.rules` 指向的文件） |
 | `docs/trigger.example.json` | `trigger.json` 的通用示例（不含个人会话/定时） |
