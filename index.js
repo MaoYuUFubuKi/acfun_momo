@@ -5796,21 +5796,28 @@ export function apply(ctx, config) {
       }
 
       let prompt = ''
-      if (b.count >= batchN || now - b.lastPushAt >= batchMs) {
+      const idleOn = cfg.idleNotice !== false
+      const idleMs = Math.max(1, Number(cfg.idleMinutes) || 120) * 60_000
+      const idleStart = Math.min(23, Math.max(0, Number(cfg.idleStartHour ?? 8) || 0))
+      const idleEnd = Math.min(24, Math.max(0, Number(cfg.idleEndHour ?? 20) || 0))
+      const commentWaitDue = b.count > 0 && now - b.lastPushAt >= batchMs
+      const idleDue = b.count === 0 && idleOn && now - b.lastPushAt >= idleMs
+      if (b.count >= batchN || commentWaitDue || idleDue) {
         if (b.count > 0) {
           const details = b.items.map((x) => x.detail).join('；')
           prompt = '《流程.md》一、七类消息 / 二、巡视第4步：消息监听说有新动静 ' + b.count + ' 条（' + details + '）。去读上下文：评论按楼回（acfun_comment）；私信看情况用 acfun_dm 回；纯表情、纯标点、无意义单字、骂人话不回，标掉（acfun_notice_ack）。'
           const rules = readRules()
           const ev = rules && (rules.rules || []).find((r) => r && (r.on === 'event' || r.event) && (r.event || '') === 'new_comment')
           if (ev && ev.prompt) prompt = String(ev.prompt).replaceAll('{{count}}', String(b.count)).replaceAll('{{details}}', details)
+          b = { items: [], count: 0, lastPushAt: now }
         } else {
-          // 夜里只巡逻，不推「去逛别人帖子」；等白天（8:00-20:00）再推
+          // 没新评论：只在白天（idleStartHour–idleEndHour）且开关开着时推；夜里不推也不重置计时，等白天到点推
           const hh = new Date().getHours()
-          if (hh >= 8 && hh < 20) {
-            prompt = '《流程.md》提示：已经两个小时没收到新评论了。去翻翻其他人的帖子，挑几条评论、投点蕉；视频帖子截图看几张就行。'
+          if (idleOn && hh >= idleStart && hh < idleEnd) {
+            prompt = '《流程.md》提示：已经 ' + Math.round(idleMs / 60_000) + ' 分钟没收到新评论了。去翻翻其他人的帖子，挑几条评论、投点蕉；视频帖子截图看几张就行。'
+            b = { items: [], count: 0, lastPushAt: now }
           }
         }
-        b = { items: [], count: 0, lastPushAt: now }
       }
       try { writeFileSync(bp, JSON.stringify(b, null, 2) + '\n') } catch {}
       if (prompt) {
