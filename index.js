@@ -321,6 +321,21 @@ export function apply(ctx, config) {
       } catch {}
       for (const f of fresh) { try { db.saveAction('watch', f.key, String(f.detail || '').slice(0, 120)) } catch {} }
     }
+    // @我的 与 评论 通知重复：同一条评论的评论通知已经回过，@我的 也直接标掉，不再推
+    {
+      const drop = new Set()
+      for (const f of fresh) {
+        if (f.tab !== '@我的') continue
+        const altKey = '评论|' + f.user + '|' + f.action + '|' + String(f.content || '').slice(0, 30)
+        let st = -1
+        try { st = db.noticeState(altKey) } catch {}
+        if (st === 1) drop.add(f.key)
+      }
+      if (drop.size) {
+        try { db.markReplied({ keys: [...drop] }) } catch {}
+        for (let i = fresh.length - 1; i >= 0; i--) if (drop.has(fresh[i].key)) fresh.splice(i, 1)
+      }
+    }
     // 点赞通知：只记录（上面已写 db.notices/actions），直接标已回，不推给会话也不计数
     {
       const likes = fresh.filter((x) => x.tab === '赞')
