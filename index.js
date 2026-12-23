@@ -5566,11 +5566,6 @@ export function apply(ctx, config) {
   })
 
   // ── 33. proactive 定时计划（trigger.json 规则 → 导出计划 + 插件自己按规则叫醒） ──
-  function proactiveTarget() {
-    const p = getSettings().proactive || {}
-    return p.file || join(DATA_DIR, 'proactive-schedule.json')
-  }
-
   function readRules() {
     const p = getSettings().proactive || {}
     const rp = p.rules || ''
@@ -5600,46 +5595,13 @@ export function apply(ctx, config) {
     return out
   }
 
-  function buildProactivePlan() {
-    const rules = readRules()
-    if (!rules) {
-      const src = join(DATA_DIR, 'proactive-schedule.json')
-      if (!existsSync(src)) return { ok: false, error: '没有配置规则文件，也没有 data/proactive-schedule.json' }
-      const text = readFileSync(src, 'utf8')
-      const plan = JSON.parse(text)
-      if (!Array.isArray(plan.entries)) return { ok: false, error: 'plan.entries 不是数组' }
-      return { ok: true, plan, text }
-    }
-    const entries = entriesFromRules(rules)
-    // 动态的一次性唤醒（watch 发现新评论时塞的）
-    try {
-      const wp = join(DATA_DIR, 'watch-wake.json')
-      if (existsSync(wp)) {
-        const w = JSON.parse(readFileSync(wp, 'utf8'))
-        if (w && w.id) entries.push(w)
-      }
-    } catch {}
-    const plan = { version: 1, time_zone: rules.time_zone || 'Asia/Shanghai', ...(rules.target ? { target: rules.target } : {}), entries }
-    return { ok: true, plan, text: JSON.stringify(plan, null, 2) + '\n' }
-  }
-
+  // 已停用导出计划文件（proactive-schedule.json）；定时规则只读 trigger.json，由插件自己的定时器叫醒
   function syncProactiveSchedule() {
     try {
-      const p = getSettings().proactive || {}
-      if (p.enabled === false) return { ok: true, skipped: true }
-      const built = buildProactivePlan()
-      if (!built.ok) return built
-      const dst = proactiveTarget()
-      let before = ''
-      try { before = readFileSync(dst, 'utf8') } catch {}
-      let changed = false
-      if (before !== built.text) {
-        mkdirSync(dirname(dst), { recursive: true })
-        writeFileSync(dst, built.text)
-        changed = true
-      }
-      const entries = built.plan.entries || []
-      return { ok: true, changed, file: dst, entries: entries.length, ids: entries.map((e) => String(e.id || '')) }
+      const rules = readRules()
+      if (!rules) return { ok: false, error: '没有配置规则文件（proactive.rules）' }
+      const entries = entriesFromRules(rules)
+      return { ok: true, changed: false, file: '', entries: entries.length, ids: entries.map((e) => String(e.id || '')) }
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) }
     }
@@ -5868,7 +5830,7 @@ export function apply(ctx, config) {
 
   register({
     name: 'acfun_proactive',
-    description: '查看 / 同步 A 站的 proactive 定时计划：规则读 trigger.json（配置 proactive.rules），插件自己的定时器按规则叫醒会话；同时把计划导出到 proactive.file（空 = data/proactive-schedule.json）备查。',
+    description: '查看 A 站的 proactive 定时规则：规则读 trigger.json（配置 proactive.rules），插件自己的定时器按规则叫醒会话；不再导出计划文件。',
     parameters: {
       type: 'object',
       properties: {
@@ -5897,9 +5859,9 @@ export function apply(ctx, config) {
         if (value.skipped) return text('proactive 同步已关闭（proactive.enabled=false）')
         const lines = ['proactive 定时计划：' + (value.entries || 0) + ' 条']
         for (const id of value.ids || []) lines.push('· ' + id)
-        lines.push('文件：' + (value.file || ''))
         if (value.changed === true) lines.push('已写入（很快会被 proactive 扫到）')
         if (value.changed === false) lines.push('内容没变，不用重写')
+        lines.push('不再导出计划文件（proactive-schedule.json 已停用）')
         return text(lines.join('\n'))
       },
     },

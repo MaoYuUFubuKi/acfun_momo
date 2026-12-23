@@ -110,8 +110,7 @@
 | 评论 | 超过多少天不评论 (`comment.maxAgeDays`) | 防挖坟，默认 180 |
 | 流程 | 流程文件路径 (`flow.path`) | 相对插件目录，`acfun_flow` 读它 |
 | 流程 | 启用定时计划同步 (`proactive.enabled`) | 开关 |
-| 流程 | 定时计划写到这里 (`proactive.file`) | 导出计划文件路径；空 = 插件 `data/proactive-schedule.json` |
-| 流程 | 触发规则文件 (`proactive.rules`) | `trigger.json` 路径；空 = 用插件 `data/proactive-schedule.json` |
+| 流程 | 触发规则文件 (`proactive.rules`) | `trigger.json` 路径 |
 | 巡逻 | 每篇最多读多少条评论 (`patrol.limitPerArticle`) | 默认 20 |
 | 巡逻 | 顺便看动态（关注 + 动态区） (`patrol.includeFeeds`) | 开关 |
 | 巡逻 | 每种动态取几条 (`patrol.feedsLimit`) | 默认 10 |

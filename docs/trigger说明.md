@@ -42,7 +42,6 @@
 - `trigger.json`（配置 `proactive.rules` 指向的文件）是人改的源；
 - 插件自己的定时器每 20 秒检查一次其中的 cron 规则，到点就调 DSH agents 叫醒会话；
 - 消息监听（`watch.intervalSec`，默认 180 秒）读消息中心的评论 / 赞 / @我的 / 礼物 / 站内公告 / 系统通知，有新的就按 `watch-new-comment` 规则的 prompt 叫醒；私信另有一轮轮询；
-- `acfun_proactive(action=apply)` 只是把计划导出到 `proactive.file`（空 = `data/proactive-schedule.json`）备查，叫醒不依赖这份导出的文件。
 
 ## 改完之后
 

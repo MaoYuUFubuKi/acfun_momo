@@ -975,7 +975,7 @@ window.__ModuleLoader__.load({
         h('div', { style: groupStyle },
           h(SectionTitle, null, '流程与定时'),
           h('p', { style: { fontSize: 12, opacity: 0.72, margin: '0 0 12px', lineHeight: 1.7 } },
-            '这一块管“什么时候干什么”。流程文件（flow.json）是 acfun_flow 直接跑的步骤表；触发规则文件（trigger.json）决定 cron 到点和有事件时什么时候叫醒我；定时计划文件（proactive-schedule.json）是规则转出来的计划副本，留着备查；巡逻状态文件（patrol-state.json）是巡逻记住“上次看过谁”；消息监听定时读消息中心，新动静写进 state 并叫醒我。'),
+            '这一块管“什么时候干什么”。流程文件（flow.json）是 acfun_flow 直接跑的步骤表；触发规则文件（trigger.json）决定 cron 到点和有事件时什么时候叫醒我；定时计划文件已停用（不再写 proactive-schedule.json）；巡逻状态文件（patrol-state.json）是巡逻记住“上次看过谁”；消息监听定时读消息中心，新动静写进 state 并叫醒我。'),
           h(Field, {
             label: '流程文件（acfun_flow 步骤表，相对插件目录）',
             value: settings.flow?.path,
@@ -990,13 +990,6 @@ window.__ModuleLoader__.load({
             placeholder: 'trigger.json 路径',
           }),
           pathButtons('proactive.rules', 'file', settings.proactive?.rules),
-          h(Field, {
-            label: '定时计划文件（规则转出来的计划副本）',
-            value: settings.proactive?.file,
-            onChange: (v) => update('proactive.file', v),
-            placeholder: '空 = data/proactive-schedule.json',
-          }),
-          pathButtons('proactive.file', 'file', settings.proactive?.file),
           h('div', { style: { marginBottom: 10 } },
             h(Toggle, {
               checked: settings.proactive?.enabled !== false,
