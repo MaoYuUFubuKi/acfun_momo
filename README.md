@@ -82,7 +82,7 @@
 
 ## 规则和流程（通用说明在 docs/）
 
-插件带通用模板和字段说明；个人的账号、AI 名单和定时配置请留在本地，别提交进仓库或发出去。
+插件带通用模板和字段说明；运行配置（`data/accounts/<uid>.json` 里的 `config`）登录后由插件自动生成，不单独提供模板；个人的账号、AI 名单和定时配置请留在本地，别提交进仓库或发出去。
 
 | 文件 | 干什么 |
 |---|---|
@@ -92,8 +92,6 @@
 | `docs/流程说明.md` | `data/flow.json` 的字段说明（`acfun_flow` 用） |
 | `docs/trigger说明.md` | `trigger.json` 的字段说明（`proactive.rules` 指向的文件） |
 | `docs/trigger.example.json` | `trigger.json` 的通用示例（不含个人会话/定时） |
-| `docs/config.example.json` | 运行配置模板（`data/accounts/<uid>.json` 里的 `config`；未登录时兜底 `data/acfun_momo.json`） |
-| `docs/配置说明.md` | 运行配置每个字段的说明 |
 | `data/flow.json` | `acfun_flow` 直接跑的步骤表示例 |
 
 ## 设置页配置项
