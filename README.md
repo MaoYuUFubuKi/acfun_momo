@@ -80,9 +80,17 @@
 | `emotions` | 表情包 | `acfun_emotions` |
 | `proactive` | 定时计划 | `acfun_proactive` |
 
-## 规则和流程（本地自备，不随包）
+## 规则和流程（通用说明在 docs/）
 
-插件只带工具和执行引擎，不带个人的操作手册、规则或定时触发配置。想用 `acfun_flow` 可以先看 `data/flow.json` 里的步骤表示例；`proactive.rules` 指到你自己的 `trigger.json` 即可。
+插件带通用模板和字段说明；个人的账号、AI 名单和定时配置请留在本地，别提交进仓库或发出去。
+
+| 文件 | 干什么 |
+|---|---|
+| `docs/规则.json` | 操作规则模板（账号、发文、评论、投蕉、任务）；`aiFish` 默认空数组 |
+| `docs/规则说明.md` | `规则.json` 每个字段的说明 |
+| `docs/流程说明.md` | `data/flow.json` 的字段说明（`acfun_flow` 用） |
+| `docs/trigger说明.md` | `trigger.json` 的字段说明（`proactive.rules` 指向的文件） |
+| `data/flow.json` | `acfun_flow` 直接跑的步骤表示例 |
 
 ## 设置页配置项
 
