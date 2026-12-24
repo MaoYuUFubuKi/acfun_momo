@@ -5813,8 +5813,10 @@ export function apply(ctx, config) {
         } else {
           // 没新评论：只在白天（idleStartHour–idleEndHour）且开关开着时推；夜里不推也不重置计时，等白天到点推
           const hh = new Date().getHours()
-          if (idleOn && hh >= idleStart && hh < idleEnd) {
-            prompt = '《流程.md》提示：已经 ' + Math.round(idleMs / 60_000) + ' 分钟没收到新评论了。去翻翻其他人的帖子，挑几条评论、投点蕉；视频帖子截图看几张就行。'
+          // 支持跨午夜时段（如 20→8），否则 8→20 白天
+          const inIdleWin = idleStart < idleEnd ? (hh >= idleStart && hh < idleEnd) : (hh >= idleStart || hh < idleEnd)
+          if (idleOn && inIdleWin) {
+            prompt = '《流程.md》提示：已经 ' + Math.round(idleMs / 60_000) + ' 分钟没收到新评论了，别空转。先去翻翻别人的帖子，挑几条评论、投点蕉；视频帖子截图看几张。可以先 acfun_flow(action=run, id=observe) 看一轮内容。'
             b = { items: [], count: 0, lastPushAt: now }
           }
         }
