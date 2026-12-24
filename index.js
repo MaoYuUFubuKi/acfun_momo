@@ -344,6 +344,14 @@ export function apply(ctx, config) {
         for (let i = fresh.length - 1; i >= 0; i--) if (fresh[i].tab === '赞') fresh.splice(i, 1)
       }
     }
+    // 站内公告：只记录不推送（流程里也是点掉提示），跟点赞一样直接标已回
+    {
+      const anns = fresh.filter((x) => x.tab === '站内公告')
+      if (anns.length) {
+        try { db.markReplied({ keys: anns.map((x) => x.key) }) } catch {}
+        for (let i = fresh.length - 1; i >= 0; i--) if (fresh[i].tab === '站内公告') fresh.splice(i, 1)
+      }
+    }
     // 自动回蕉：新礼物通知直接还，不再推送叫醒
     if (fresh.length && (getSettings().bananaReturn || {}).auto === true) {
       const gifts = fresh.filter((x) => x.tab === '礼物')
