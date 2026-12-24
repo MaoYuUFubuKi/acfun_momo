@@ -19,7 +19,7 @@ import { createLogin } from './lib/login.js'
 import { createDb } from './lib/db.js'
 import { ensureChrome, chromeDiag } from './lib/chrome.js'
 import { observeOnce } from './lib/observe.js'
-import { isSpam, reportSpamMoment } from './lib/spam.js'
+import { isSpam, reportSpamMoment, reportSpamInMomentComments } from './lib/spam.js'
 import { patrolOnce } from './lib/patrol.js'
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync, existsSync, unlinkSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, resolve as resolvePath } from 'node:path'
@@ -5554,16 +5554,26 @@ export function apply(ctx, config) {
           const list = r.items || []
           scanned += list.length
           for (const it of list) {
-            if (it.type !== 'moment' || !isSpam(it.text || '')) continue
-            items.push(it)
-            if (args.dryRun !== true) {
-              try {
-                const done = await reportSpamMoment(client, it, exec.signal)
-                if (done.reported) reported++
-              } catch (e) {
-                client.log('🚩 举报失败 ' + it.id + '：' + e.message)
+            if (it.type !== 'moment') continue
+            if (isSpam(it.text || '')) {
+              items.push(it)
+              if (args.dryRun !== true) {
+                try {
+                  const done = await reportSpamMoment(client, it, exec.signal)
+                  if (done.reported) reported++
+                } catch (e) {
+                  client.log('🚩 举报失败 ' + it.id + '：' + e.message)
+                }
+                await new Promise((res) => setTimeout(res, 800))
               }
-              await new Promise((res) => setTimeout(res, 800))
+            }
+            // 评论区里的广告也扫（动态有评论时才翻）
+            if (args.dryRun !== true && (it.commentCount ?? 0) > 0) {
+              try {
+                reported += await reportSpamInMomentComments(client, it.id, exec.signal, { max: 60 })
+              } catch (e) {
+                client.log('🚩 评论举报失败 ' + it.id + '：' + e.message)
+              }
             }
           }
           if (!r.pcursor) break
