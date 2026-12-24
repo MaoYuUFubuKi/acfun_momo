@@ -475,7 +475,7 @@ export function apply(ctx, config) {
         try {
           // 和 proactive 计划同步融在同一个定时器里：每轮先同步计划，
           // 监听到新评论就往计划里塞一条一次性闹钟，让 proactive 叫醒我
-          setProactiveWake(st && st.totalNew > 0 ? st.newComments || [] : [], st?.totalNew || 0, st?.newDms || [])
+          setProactiveWake(st && st.totalNew > 0 ? st.newComments || [] : [], st?.totalNew || 0, [])
         } catch {}
         if (!stopped) schedule()
       }, sec * 1000)
@@ -4088,6 +4088,8 @@ export function apply(ctx, config) {
           st.dmSentCount = (Number(st.dmSentCount) || 0) + 1
           st.dmPendingSent = [...(Array.isArray(st.dmPendingSent) ? st.dmPendingSent : []), { user: targetName, text: String(args.text || ''), at: Date.now() }]
           writeWatchState(st)
+          // 刚发完私信，会话列表预览变了：刷新 dmKeys 基线，别把自己发的消息当新私信叫醒
+          await quietWatchRefreshDm()
         } catch {}
         client.log(`✉️ 私信 → uid ${args.targetId}：${String(args.text).slice(0, 20)}`)
         return { ok: true, ...r }
@@ -5049,7 +5051,7 @@ export function apply(ctx, config) {
         }
         if (action === 'once') {
           const st = await watchTick(exec.signal)
-          try { setProactiveWake(st.newComments || [], st.totalNew || 0, st.newDms || []) } catch {}
+          try { setProactiveWake(st.newComments || [], st.totalNew || 0, []) } catch {}
           return {
             ok: true,
             action,
