@@ -121,9 +121,8 @@
 | 消息监听 | 间隔 (`watch.intervalSec`) | 秒，至少 60（当前 180） |
 | 消息监听 | 评论攒几条才推 (`watch.commentBatch`) | 默认 3 |
 | 消息监听 | 消息最多攒多少分钟 (`watch.maxWaitMinutes`) | 默认 120 |
-| 消息监听 | 没新评论时提醒去逛 (`watch.idleNotice`) | 开关，默认开 |
-| 消息监听 | 多久没新评论提醒 (`watch.idleMinutes`) | 默认 120 |
-| 消息监听 | 提醒时段 (`watch.idleStartHour` / `idleEndHour`) | 默认 8–20 点 |
+| 消息监听 | 白天提醒 `watch.day` | `enabled` / `startHour` / `endHour` / `idleMinutes` / `prompt`；默认 8–20 点、240 分钟一次 |
+| 消息监听 | 晚上提醒 `watch.night` | 同上；默认 20–8 点（跨午夜）、60 分钟一次；晚上 token 便宜可以调短 |
 | 消息监听 | 立刻查一次 / 刷新状态 | 按钮 |
 | 收藏夹 | 默认收藏夹 id (`favorite.folderId`) | 留空 = 第一个夹子 |
 | 收藏夹 | 新建 / 读取 / 改名 / 删除 | 网页端操作收藏夹（不用 App） |

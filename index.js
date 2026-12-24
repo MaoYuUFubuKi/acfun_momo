@@ -5796,12 +5796,29 @@ export function apply(ctx, config) {
       }
 
       let prompt = ''
-      const idleOn = cfg.idleNotice !== false
-      const idleMs = Math.max(1, Number(cfg.idleMinutes) || 120) * 60_000
-      const idleStart = Math.min(23, Math.max(0, Number(cfg.idleStartHour ?? 8) || 0))
-      const idleEnd = Math.min(24, Math.max(0, Number(cfg.idleEndHour ?? 20) || 0))
+      const hourNow = new Date().getHours()
+      const inHourWin = (st, en) => (st === en ? false : st < en ? (hourNow >= st && hourNow < en) : (hourNow >= st || hourNow < en))
+      // 白天 / 晚上两套提醒规则，各有时段、开关、间隔、可选文案
+      const pickIdleRule = () => {
+        const defs = {
+          day: { enabled: true, startHour: 8, endHour: 20, idleMinutes: 240, prompt: '' },
+          night: { enabled: true, startHour: 20, endHour: 8, idleMinutes: 60, prompt: '' },
+        }
+        for (const key of ['day', 'night']) {
+          const d = defs[key]
+          const r = Object.assign({}, d, cfg[key] || {})
+          const st = Math.min(23, Math.max(0, Number(r.startHour) || 0))
+          const en = Math.min(24, Math.max(0, Number(r.endHour) || 0))
+          if (!inHourWin(st, en)) continue
+          if (r.enabled === false) return null
+          return { key, minutes: Math.max(1, Number(r.idleMinutes) || d.idleMinutes), prompt: String(r.prompt || '').trim() }
+        }
+        return null
+      }
+      const idleRule = pickIdleRule()
+      const idleMs = idleRule ? idleRule.minutes * 60_000 : Infinity
       const commentWaitDue = b.count > 0 && now - b.lastPushAt >= batchMs
-      const idleDue = b.count === 0 && idleOn && now - b.lastPushAt >= idleMs
+      const idleDue = b.count === 0 && !!idleRule && now - b.lastPushAt >= idleMs
       if (b.count >= batchN || commentWaitDue || idleDue) {
         if (b.count > 0) {
           const details = b.items.map((x) => x.detail).join('；')
@@ -5810,15 +5827,9 @@ export function apply(ctx, config) {
           const ev = rules && (rules.rules || []).find((r) => r && (r.on === 'event' || r.event) && (r.event || '') === 'new_comment')
           if (ev && ev.prompt) prompt = String(ev.prompt).replaceAll('{{count}}', String(b.count)).replaceAll('{{details}}', details)
           b = { items: [], count: 0, lastPushAt: now }
-        } else {
-          // 没新评论：只在白天（idleStartHour–idleEndHour）且开关开着时推；夜里不推也不重置计时，等白天到点推
-          const hh = new Date().getHours()
-          // 支持跨午夜时段（如 20→8），否则 8→20 白天
-          const inIdleWin = idleStart < idleEnd ? (hh >= idleStart && hh < idleEnd) : (hh >= idleStart || hh < idleEnd)
-          if (idleOn && inIdleWin) {
-            prompt = '《流程.md》提示：已经 ' + Math.round(idleMs / 60_000) + ' 分钟没收到新评论了，别空转。先去翻翻别人的帖子，挑几条评论、投点蕉；视频帖子截图看几张。可以先 acfun_flow(action=run, id=observe) 看一轮内容。'
-            b = { items: [], count: 0, lastPushAt: now }
-          }
+        } else if (idleRule) {
+          prompt = idleRule.prompt || ('《流程.md》提示：已经 ' + idleRule.minutes + ' 分钟没收到新评论了，别空转。先去翻翻别人的帖子，挑几条评论、投点蕉；视频帖子截图看几张。可以先 acfun_flow(action=run, id=observe) 看一轮内容。')
+          b = { items: [], count: 0, lastPushAt: now }
         }
       }
       try { writeFileSync(bp, JSON.stringify(b, null, 2) + '\n') } catch {}
