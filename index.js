@@ -5848,7 +5848,7 @@ export function apply(ctx, config) {
           if (ev && ev.prompt) prompt = String(ev.prompt).replaceAll('{{count}}', String(b.count)).replaceAll('{{details}}', details)
           b = { items: [], count: 0, lastPushAt: now }
         } else if (idleRule) {
-          prompt = idleRule.prompt || ('《流程.md》提示：已经 ' + idleRule.minutes + ' 分钟没收到新评论了，别空转。先去翻翻别人的帖子，挑几条评论、投点蕉；视频帖子点开看几眼。可以先 acfun_flow(action=run, id=observe) 看一轮内容。')
+          prompt = idleRule.prompt || ('《流程.md》提示：已经 ' + idleRule.minutes + ' 分钟没收到新评论了，别空转。从 A 站首页翻翻视频和文章，挑几条评论、投点蕉。')
           b = { items: [], count: 0, lastPushAt: now }
         }
       }
