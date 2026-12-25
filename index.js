@@ -2777,12 +2777,13 @@ export function apply(ctx, config) {
             } catch {}
           }
         }
-        if (m.autoRecord) {
-          const already = rt.recording && rt.pid && pidAlive(rt.pid)
-          if (!already) {
-            const pid = startLiveRecord(uid)
-            if (pid) { rt.recording = true; rt.pid = pid; rt.recordingSince = Date.now(); rt.recordingDir = liveOutDir() }
-          }
+      }
+      // 已经开着自动录制但中途才打开选项时（开播时还没勾），也要补起录
+      if (rt.live && m.autoRecord) {
+        const already = rt.recording && rt.pid && pidAlive(rt.pid)
+        if (!already) {
+          const pid = startLiveRecord(uid)
+          if (pid) { rt.recording = true; rt.pid = pid; rt.recordingSince = Date.now(); rt.recordingDir = liveOutDir() }
         }
       }
       if (!rt.live && wasLive) {
