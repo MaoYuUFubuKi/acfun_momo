@@ -3318,7 +3318,7 @@ export function apply(ctx, config) {
 
   register({
     name: 'acfun_rank',
-    description: 'A 站排行榜：action=scan 扫一遍各分区日榜并存快照（每天自动更新）；action=list 列出快照（可按 section/type 过滤）；action=get 按稿件 id 查快照里的链接/UP主/标题/分区；action=rank 实时读某个频道的榜（channelId 0=综合、63=文章）。',
+    description: 'A 站排行榜：action=scan 扫一遍各分区日榜并存快照（每 8 小时自动更新）；action=list 列出快照（可按 section/type 过滤）；action=get 按稿件 id 查快照里的链接/UP主/标题/分区；action=rank 实时读某个频道的榜（channelId 0=综合、63=文章）。',
     parameters: {
       type: 'object',
       properties: {
@@ -3413,15 +3413,15 @@ export function apply(ctx, config) {
     },
   })
 
-  // 每天自动更新一次排行榜快照（不叫醒会话，后台静默扫）
+  // 每 8 小时自动更新一次排行榜快照（一天三次；不叫醒会话，后台静默扫）
   ctx.effect(() => {
     let stopped = false
     const tick = async () => {
       if (stopped) return
       try {
         const snap = readRankSnapshot()
-        const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10)
-        if (snap.date !== today) {
+        const last = Number(snap.updatedAt) || 0
+        if (!last || Date.now() - last >= 8 * 3600 * 1000) {
           const r = await scanRankSnapshot({ period: 'DAY', limit: 30 })
           if (r) client.log('📊 排行榜日榜快照已更新：' + r.date + '（' + r.items.length + ' 条）')
         }
