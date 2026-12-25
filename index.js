@@ -3248,16 +3248,88 @@ export function apply(ctx, config) {
     },
   })
 
+  // 排行榜快照：每天扫一遍各分区日榜，存下来给空闲时挑稿子用
+  const RANK_SECTIONS = [
+    { name: '动画', channelId: '1' },
+    { name: '娱乐', channelId: '60' },
+    { name: '生活', channelId: '201' },
+    { name: '音乐', channelId: '58' },
+    { name: '舞蹈·偶像', channelId: '123' },
+    { name: '游戏', channelId: '59' },
+    { name: '科技', channelId: '70' },
+    { name: '影视', channelId: '68' },
+    { name: '体育', channelId: '69' },
+    { name: '鱼塘', channelId: '125' },
+    { name: '文章', channelId: '63' },
+    { name: '综合', channelId: '0' },
+  ]
+  const rankSnapshotPath = () => join(DATA_DIR, 'rank-snapshot.json')
+  function readRankSnapshot() {
+    try { return JSON.parse(readFileSync(rankSnapshotPath(), 'utf8')) } catch { return { date: '', period: 'DAY', sections: {}, items: [] } }
+  }
+  let rankScanBusy = false
+  async function scanRankSnapshot({ period = 'DAY', limit = 30 } = {}) {
+    if (rankScanBusy) return null
+    rankScanBusy = true
+    try {
+      const date = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10)
+      const byKey = new Map()
+      const sections = {}
+      for (const sec of RANK_SECTIONS) {
+        let list = []
+        try {
+          list = await client.rank({ channelId: sec.channelId, period, limit: Math.max(1, Number(limit) || 30) })
+        } catch (e) {
+          sections[sec.name] = { channelId: sec.channelId, count: 0, error: String(e && e.message || e) }
+          continue
+        }
+        sections[sec.name] = { channelId: sec.channelId, count: list.length }
+        list.forEach((x, i) => {
+          const type = sec.channelId === '63' ? 'article' : 'video'
+          const key = type + ':' + x.id
+          const existing = byKey.get(key)
+          if (existing) {
+            if (!existing.alsoIn.includes(sec.name)) existing.alsoIn.push(sec.name)
+            return
+          }
+          byKey.set(key, {
+            id: String(x.id), type,
+            title: x.title || '',
+            authorId: String(x.authorId || ''),
+            authorName: x.authorName || '',
+            url: `https://www.acfun.cn/${type === 'article' ? 'a' : 'v'}/ac${x.id}`,
+            channelName: x.channelName || '',
+            section: sec.name,
+            rank: i + 1,
+            viewCount: x.viewCount ?? 0,
+            commentCount: x.commentCount ?? 0,
+            alsoIn: [],
+            scannedDate: date,
+          })
+        })
+      }
+      const snap = { version: 1, date, period, updatedAt: Date.now(), sections, items: [...byKey.values()] }
+      writeFileSync(rankSnapshotPath(), JSON.stringify(snap, null, 2) + '\n')
+      return snap
+    } finally {
+      rankScanBusy = false
+    }
+  }
+
   register({
     name: 'acfun_rank',
-    description: '读 A 站排行榜（rank/list 日榜/周榜同一接口）：可按频道/子频道看不同分区，period=DAY(今日)/WEEK(本周)，channelId 0=综合视频、63=文章，其他分区的 channelId 可按页面 URL 的 cid 传（cid=-1 相当于综合）。',
+    description: 'A 站排行榜：action=scan 扫一遍各分区日榜并存快照（每天自动更新）；action=list 列出快照（可按 section/type 过滤）；action=get 按稿件 id 查快照里的链接/UP主/标题/分区；action=rank 实时读某个频道的榜（channelId 0=综合、63=文章）。',
     parameters: {
       type: 'object',
       properties: {
-        channelId: { type: 'string', description: '频道 id，默认 0（综合视频）；文章用 63；-1 = 综合' },
-        subChannelId: { type: 'string', description: '子频道 id，默认空' },
-        period: { type: 'string', description: 'DAY / WEEK 等，默认 DAY' },
-        limit: { type: 'number', description: '取几条，默认 10' },
+        action: { type: 'string', enum: ['scan', 'list', 'get', 'rank'], description: '默认 rank（实时读）' },
+        channelId: { type: 'string', description: 'action=rank：频道 id，0=综合、63=文章，其他分区见快照 sections' },
+        subChannelId: { type: 'string', description: 'action=rank：子频道 id，默认空' },
+        period: { type: 'string', description: 'DAY（默认）/ WEEK 等' },
+        limit: { type: 'number', description: '取几条，默认 10（scan 默认 30）' },
+        section: { type: 'string', description: 'action=list：按分区名过滤，如 游戏/文章/动画' },
+        type: { type: 'string', enum: ['video', 'article'], description: 'action=list：只列视频或文章' },
+        id: { type: 'string', description: 'action=get：稿件 id（ac 号后面的数字）' },
       },
       additionalProperties: false,
     },
@@ -3266,29 +3338,100 @@ export function apply(ctx, config) {
         type: 'object',
         properties: {
           ok: { type: 'boolean' },
+          action: { type: 'string' },
           channelId: { type: 'string' },
           period: { type: 'string' },
+          date: { type: 'string' },
+          updatedAt: { type: 'number' },
+          sections: { type: 'object', additionalProperties: true },
           list: { type: 'array', items: { type: 'object', additionalProperties: true } },
+          row: { type: 'object', additionalProperties: true },
+          total: { type: 'number' },
           error: { type: 'string' },
         },
         additionalProperties: false,
       },
       render(args, value) {
         if (!value.ok) return renderError(value)
-        const lines = [`排行榜 channelId=${value.channelId || '综合'} · ${value.period}：`]
-        for (const it of value.list || []) lines.push(`[${it.id}] ${it.title} — ${it.authorName || '?'}${it.channelName ? ' · ' + it.channelName : ''} · 播放 ${it.viewCount ?? '?'} · 评论 ${it.commentCount ?? '?'}`)
-        if (!(value.list || []).length) lines.push('（没拿到榜单）')
+        const action = value.action || args.action || 'rank'
+        if (action === 'get') {
+          const r = value.row
+          if (!r) return text('快照里没找到这个稿件：' + (args.id || ''))
+          return text([
+            `[${r.id}] ${r.title}`,
+            `UP：${r.authorName}（uid ${r.authorId}）`,
+            `分区：${r.section}${r.channelName ? ' / ' + r.channelName : ''}`,
+            `链接：${r.url}`,
+            `排名：${r.rank ?? '?'} · 播放 ${r.viewCount ?? '?'} · 评论 ${r.commentCount ?? '?'}`,
+            `快照日期：${value.date || '?'}`,
+          ].join('\n'))
+        }
+        if (action === 'scan') {
+          return text(`排行榜快照已更新：${value.date || ''}（${value.period || 'DAY'}），共 ${value.total ?? (value.list || []).length} 条稿件。`)
+        }
+        const head = action === 'list'
+          ? `排行榜快照 ${value.date || '?'}（${value.period || 'DAY'}），${value.total ?? 0} 条：`
+          : `排行榜 channelId=${value.channelId || '综合'} · ${value.period}：`
+        const lines = [head]
+        for (const it of value.list || []) {
+          const sec = it.section ? ` · ${it.section}` : ''
+          lines.push(`[${it.id}] ${it.title} — ${it.authorName || '?'}${sec} · ${it.url || ''}`)
+        }
+        if (!(value.list || []).length) lines.push('（没有条目）')
+        if (action === 'list') lines.push(`快照更新：${value.updatedAt ? new Date(value.updatedAt).toLocaleString() : '?'}`)
         return text(lines.join('\n'))
       },
     },
     async execute(args, exec) {
       return run(async () => {
+        const action = args.action || 'rank'
+        if (action === 'scan') {
+          const snap = await scanRankSnapshot({ period: String(args.period || 'DAY').toUpperCase(), limit: Math.max(1, Number(args.limit) || 30) })
+          if (!snap) return { ok: false, error: '排行榜正在扫描，稍后再试' }
+          return { ok: true, action, date: snap.date, period: snap.period, updatedAt: snap.updatedAt, sections: snap.sections, total: snap.items.length, list: snap.items.slice(0, 5) }
+        }
+        if (action === 'list') {
+          const snap = readRankSnapshot()
+          let list = Array.isArray(snap.items) ? snap.items : []
+          if (args.section) list = list.filter((x) => String(x.section || '').includes(String(args.section)))
+          if (args.type) list = list.filter((x) => x.type === args.type)
+          const total = list.length
+          const lim = Math.max(1, Number(args.limit) || 20)
+          return { ok: true, action, date: snap.date || '', period: snap.period || 'DAY', updatedAt: snap.updatedAt || 0, total, list: list.slice(0, lim) }
+        }
+        if (action === 'get') {
+          const snap = readRankSnapshot()
+          const id = String(args.id || '').trim()
+          const row = (snap.items || []).find((x) => String(x.id) === id) || null
+          return { ok: true, action, date: snap.date || '', row: row || undefined }
+        }
         const channelId = args.channelId != null && args.channelId !== '' ? String(args.channelId) : '0'
         const period = String(args.period || 'DAY').toUpperCase()
         const list = await client.rank({ channelId, subChannelId: args.subChannelId || '', period, limit: Math.max(1, Number(args.limit) || 10) }, exec.signal)
-        return { ok: true, channelId, period, list }
+        return { ok: true, action: 'rank', channelId, period, list }
       })
     },
+  })
+
+  // 每天自动更新一次排行榜快照（不叫醒会话，后台静默扫）
+  ctx.effect(() => {
+    let stopped = false
+    const tick = async () => {
+      if (stopped) return
+      try {
+        const snap = readRankSnapshot()
+        const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10)
+        if (snap.date !== today) {
+          const r = await scanRankSnapshot({ period: 'DAY', limit: 30 })
+          if (r) client.log('📊 排行榜日榜快照已更新：' + r.date + '（' + r.items.length + ' 条）')
+        }
+      } catch {}
+    }
+    const first = setTimeout(tick, 20000)
+    if (first.unref) first.unref()
+    const iv = setInterval(tick, 30 * 60 * 1000)
+    if (iv.unref) iv.unref()
+    return () => { stopped = true; clearTimeout(first); clearInterval(iv) }
   })
 
   // ── 11. 内容信息（发布时间 / 点赞数） ─────────────────────────
