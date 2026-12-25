@@ -3248,6 +3248,49 @@ export function apply(ctx, config) {
     },
   })
 
+  register({
+    name: 'acfun_rank',
+    description: '读 A 站排行榜（rank/list 日榜/周榜同一接口）：可按频道/子频道看不同分区，period=DAY(今日)/WEEK(本周)，channelId 0=综合视频、63=文章，其他分区的 channelId 可按页面 URL 的 cid 传（cid=-1 相当于综合）。',
+    parameters: {
+      type: 'object',
+      properties: {
+        channelId: { type: 'string', description: '频道 id，默认 0（综合视频）；文章用 63；-1 = 综合' },
+        subChannelId: { type: 'string', description: '子频道 id，默认空' },
+        period: { type: 'string', description: 'DAY / WEEK 等，默认 DAY' },
+        limit: { type: 'number', description: '取几条，默认 10' },
+      },
+      additionalProperties: false,
+    },
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          ok: { type: 'boolean' },
+          channelId: { type: 'string' },
+          period: { type: 'string' },
+          list: { type: 'array', items: { type: 'object', additionalProperties: true } },
+          error: { type: 'string' },
+        },
+        additionalProperties: false,
+      },
+      render(args, value) {
+        if (!value.ok) return renderError(value)
+        const lines = [`排行榜 channelId=${value.channelId || '综合'} · ${value.period}：`]
+        for (const it of value.list || []) lines.push(`[${it.id}] ${it.title} — ${it.authorName || '?'}${it.channelName ? ' · ' + it.channelName : ''} · 播放 ${it.viewCount ?? '?'} · 评论 ${it.commentCount ?? '?'}`)
+        if (!(value.list || []).length) lines.push('（没拿到榜单）')
+        return text(lines.join('\n'))
+      },
+    },
+    async execute(args, exec) {
+      return run(async () => {
+        const channelId = args.channelId != null && args.channelId !== '' ? String(args.channelId) : '0'
+        const period = String(args.period || 'DAY').toUpperCase()
+        const list = await client.rank({ channelId, subChannelId: args.subChannelId || '', period, limit: Math.max(1, Number(args.limit) || 10) }, exec.signal)
+        return { ok: true, channelId, period, list }
+      })
+    },
+  })
+
   // ── 11. 内容信息（发布时间 / 点赞数） ─────────────────────────
   register({
     name: 'acfun_content_info',
@@ -5848,7 +5891,7 @@ export function apply(ctx, config) {
           if (ev && ev.prompt) prompt = String(ev.prompt).replaceAll('{{count}}', String(b.count)).replaceAll('{{details}}', details)
           b = { items: [], count: 0, lastPushAt: now }
         } else if (idleRule) {
-          prompt = idleRule.prompt || ('《流程.md》提示：已经 ' + idleRule.minutes + ' 分钟没收到新评论了，别空转。从 A 站首页翻翻视频和文章，挑几条评论、投点蕉。')
+          prompt = idleRule.prompt || ('《流程.md》提示：已经 ' + idleRule.minutes + ' 分钟没收到新评论了，别空转。从 A 站首页和排行榜日榜（rank/list/?cid=-1&pcid=-1&range=DAY）翻翻视频和文章，挑几条评论、投点蕉。')
           b = { items: [], count: 0, lastPushAt: now }
         }
       }
