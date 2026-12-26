@@ -3802,7 +3802,7 @@ export function apply(ctx, config) {
   register({
     name: 'acfun_config',
     description:
-      '读写 A 站插件的配置（路径 mobile.coords.signInButton、patrol.articleIds、signin.via 等）。' +
+      '读写 A 站插件的配置（路径 mobile.coords.signInButton、patrol.rankWeights、signin.via 等）。' +
       'path 用点号分隔；action=set 时 value 传 JSON（字符串会自动识别）。cookie 只存路径，不返回内容。',
     parameters: {
       type: 'object',
@@ -3810,7 +3810,7 @@ export function apply(ctx, config) {
         action: { type: 'string', enum: ['get', 'set'], description: 'get = 读，set = 写' },
         path: {
           type: 'string',
-          description: '配置路径，如 mobile.coords.signInButton、patrol.articleIds、signin.via；不传读整份',
+          description: '配置路径，如 mobile.coords.signInButton、patrol.rankWeights、signin.via；不传读整份',
         },
         value: { type: 'string', description: 'set 时的新值（JSON 或纯字符串）' },
       },

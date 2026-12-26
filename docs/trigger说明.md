@@ -21,10 +21,7 @@
 | `id` | 唯一 id |
 | `name` | 给人看的名字 |
 | `event` | 现在只支持 `new_comment`：消息监听发现评论数变多 |
-| `poll` | 谁去看门铃：`{ "by": "watch", "every_seconds": 180 }`，由插件的消息监听定时器去查 |
 | `prompt` | 叫醒会话时说的话；可用 `{{count}}`（新增条数）、`{{details}}`（哪篇 +N） |
-| `flow_sections` | 对应 `流程.md` 哪几节（给人看 / 对照用） |
-| `tools` | 提示模型该用哪些工具 |
 
 ### 2. `on: "cron"` / `every_seconds` / `at` —— 闹钟（到点就叫）
 
@@ -34,14 +31,12 @@
 | `cron` / `every_seconds` / `at` | 三选一 |
 | `prompt` | 叫醒会话时说的话；写「看流程.md 哪一节」，别把步骤抄一遍 |
 | `respect_quiet_hours` | 是否避开安静时段，默认 `false`（巡视/养号需要夜里响） |
-| `flow_sections` | 对应 `流程.md` 哪几节 |
-| `respect_quiet_hours` | 同上 |
 
 ## 插件怎么用它
 
 - `trigger.json`（配置 `proactive.rules` 指向的文件）是人改的源；
 - 插件自己的定时器每 20 秒检查一次其中的 cron 规则，到点就调 DSH agents 叫醒会话；
-- 消息监听（`watch.intervalSec`，默认 180 秒）读消息中心的评论 / 赞 / @我的 / 礼物 / 站内公告 / 系统通知，有新的就按 `watch-new-comment` 规则的 prompt 叫醒；私信另有一轮轮询；
+- 消息监听（`watch.intervalSec`，当前 60 秒）读消息中心的评论 / 赞 / @我的 / 礼物 / 站内公告 / 系统通知，有新的就按 `watch-new-comment` 规则的 prompt 叫醒；私信另有一轮轮询；
 
 ## 改完之后
 

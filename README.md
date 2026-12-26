@@ -119,8 +119,8 @@
 | 巡逻 | 巡逻状态文件 (`patrol.statePath`) | 相对插件目录 |
 | 手机 | 连接方式 / 无线地址 | USB 或无线 adb；点「连接手机」写入 `mobile.deviceSerial` |
 | 消息监听 | 开启监听 (`watch.enabled`) | 开关 |
-| 消息监听 | 间隔 (`watch.intervalSec`) | 秒，至少 60（当前 180） |
-| 消息监听 | 评论攒几条才推 (`watch.commentBatch`) | 默认 3 |
+| 消息监听 | 间隔 (`watch.intervalSec`) | 秒，至少 60（当前 60） |
+| 消息监听 | 评论攒几条才推 (`watch.commentBatch`) | 代码默认 5（当前 1 = 每条即推） |
 | 消息监听 | 消息最多攒多少分钟 (`watch.maxWaitMinutes`) | 默认 120 |
 | 消息监听 | 白天提醒 `watch.day` | `enabled` / `startHour` / `endHour` / `idleMinutes` / `prompt`；默认 8–20 点、240 分钟一次 |
 | 消息监听 | 晚上提醒 `watch.night` | 同上；默认 20–8 点（跨午夜）、60 分钟一次；晚上 token 便宜可以调短 |
