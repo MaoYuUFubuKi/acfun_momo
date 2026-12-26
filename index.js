@@ -390,8 +390,10 @@ export function apply(ctx, config) {
   }
   function dmMatchPending(item, pending) {
     const c = dmNormText(item.content)
+    const u = String(item.user || '').trim()
     if (!c) return -1
     return pending.findIndex((p) => {
+      if (u && p.user && String(p.user).trim() && String(p.user).trim() !== u) return false
       const t = dmNormText(p.text)
       return t && (t === c || t.startsWith(c) || c.startsWith(t))
     })
@@ -412,7 +414,8 @@ export function apply(ctx, config) {
         }
         const seen = new Set(prev.dmKeys)
         const raw = list.filter((x) => !seen.has(sig(x)))
-        const pendingAll = (Array.isArray(prev.dmPendingSent) ? prev.dmPendingSent : []).filter((p) => Date.now() - (p.at || 0) < 30 * 60_000)
+        // 自己发过的话留 7 天：会话列表预览切回自己旧消息时，别当成新私信再报一遍
+        const pendingAll = (Array.isArray(prev.dmPendingSent) ? prev.dmPendingSent : []).filter((p) => Date.now() - (p.at || 0) < 7 * 24 * 60 * 60_000).slice(-200)
         const used = new Set()
         const incoming = []
         let ownCount = 0
@@ -5995,7 +5998,7 @@ export function apply(ctx, config) {
       // 私信：还是即时推（不动还没攒够的评论）
       if (dList.length) {
         const lines = dList.map((d) => '私信 ' + (d.user || '?') + '：' + String(d.content || '').slice(0, 60))
-        const prompt = 'A站消息监听发现新私信 ' + dList.length + ' 条：' + lines.join('；') + '。调 acfun_dm 看/回。'
+        const prompt = 'A站消息监听发现新私信 ' + dList.length + ' 条：' + lines.join('；') + '。先打开对应会话核对发送者和最近几条消息，确认上下文后再决定回不回（acfun_dm）；别只凭这条摘要就回。'
         writeFileSync(wp, JSON.stringify({ id: 'watch-' + now, after_seconds: 5, respect_quiet_hours: false, prompt }, null, 2) + '\n')
         try { wakeSession(prompt) } catch {}
         try { writeFileSync(bp, JSON.stringify(b, null, 2) + '\n') } catch {}
