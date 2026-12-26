@@ -115,6 +115,7 @@
 | 巡逻 | 每篇最多读多少条评论 (`patrol.limitPerArticle`) | 默认 20 |
 | 巡逻 | 顺便看动态（关注 + 动态区） (`patrol.includeFeeds`) | 开关 |
 | 巡逻 | 每种动态取几条 (`patrol.feedsLimit`) | 默认 10 |
+| 巡逻 | 排行榜候选权重 (`patrol.rankWeights`) | `article` / `video`，默认文章 0.8、视频 0.2；按名额比例取候选 |
 | 巡逻 | 巡逻状态文件 (`patrol.statePath`) | 相对插件目录 |
 | 手机 | 连接方式 / 无线地址 | USB 或无线 adb；点「连接手机」写入 `mobile.deviceSerial` |
 | 消息监听 | 开启监听 (`watch.enabled`) | 开关 |
