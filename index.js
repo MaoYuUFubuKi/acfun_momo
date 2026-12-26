@@ -271,7 +271,7 @@ export function apply(ctx, config) {
     const list = (r.items || []).filter((x) => tabLabels.has(x.tab))
     // 通知正文有时会带「上一页 1 2 3 4 ... 下一页 跳至页」页脚，页数一变 key 就变、旧评论又变成新的——先剥掉
     const cleanText = (t) => String(t || '').replace(/\s*上一页[\s\S]*$/, '').replace(/\s*跳至页\s*$/, '').trim()
-    const sig = (x) => `${x.tab}|${x.user}|${x.action}|${cleanText(x.content).slice(0, 30)}`
+    const sig = (x) => `${x.tab}|${x.user}|${x.action}|${cleanText(x.content).slice(0, x.tab === '@我的' ? 160 : 30)}`
     const keys = list.map(sig)
     const prev = readWatchState()
     const fresh = []
