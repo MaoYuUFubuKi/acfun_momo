@@ -146,13 +146,7 @@ google-chrome --headless=new --no-sandbox --disable-gpu \
 
 ## 安装
 
-从 GitHub 直接安装：
-
-```bash
-dsh plugin --profile web add github:MaoYuUFubuKi/acfun_momo
-```
-
-也可以把本地目录用 `link:` 挂进 profile 的 bundle：
+插件是一个本地目录，用 `link:` 挂进 profile 的 bundle：
 
 ```json
 {
