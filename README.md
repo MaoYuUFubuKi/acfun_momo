@@ -2,13 +2,13 @@
 
 把 AcFun（acfun.cn）的常用账号动作做成 DSH 工具：账号/登录、看动态和稿件、评论、点赞收藏投蕉、关注、发文章/视频、私信、直播、养号、定时巡检。接口字段、DOM 坑、限流去重都封在插件里，直接调 `acfun_*` 工具即可。
 
-## 功能（50 个工具）
+## 功能（54 个工具）
 
 - **账号 / 登录 / 配置**：`account` 查状态、`login`（扫码/密码/状态/退出）、`signin` 签到、`config` 读写配置
 - **巡逻 / 消息**：`patrol`（自己文章评论 + 关注动态 + 动态区 + 榜单候选，写通知库）、`daily`（签到→巡逻→读手机任务）、`at`、`notify`、`notice_ack`、`watch`（评论数监听，可自动叫醒）、`history`
-- **看内容**：`feeds`（关注动态：视频/文章/动态）、`dynamics`（某人动态列表）、`square`（动态区/发现广场）、`comments`（含完整楼中楼）、`search`、`content_info`、`article_images`、`contribute`、`emotions`、`observe`
+- **看内容**：`feeds`（关注动态：视频/文章/动态）、`dynamics`（某人动态列表）、`square`（动态区/发现广场）、`comments`（含完整楼中楼）、`search`、`content_info`（文章带正文、视频带播放地址）、`article_read`（读文章正文纯文本）、`video_url`（读视频 m3u8 直链，各清晰度含备用线路）、`article_images`、`contribute`、`emotions`、`observe`
 - **评论 / 互动**：`comment`、`comment_delete`、`comment_like`、`like`（视频/文章/动态）、`favorite`、`favorites`、`banana`（投蕉 + 台账）、`follow`、`unfollow`、`follow_back`、`user_list`（关注/粉丝列表）、`badge`（守护徽章数）、`engage`（批量互动）
-- **发内容**：`article_publish`、`article_update`、`article_images`、`video_upload`、`contribute_delete`、`dm`、`danmaku`（视频弹幕，位置按秒传）、`danmaku_list`（视频弹幕列表，位置毫秒 + 毫秒时间戳）、`moment`（网页端发/删动态，含 visibleForFans、imgs）
+- **发内容**：`article_publish`、`article_update`、`article_images`、`video_upload`、`contribute_delete`、`dm`（发私信）、`dm_list`（读私信会话列表）、`dm_read`（读某个会话的最近几条）、`danmaku`（视频弹幕，位置按秒传）、`danmaku_list`（视频弹幕列表，位置毫秒 + 毫秒时间戳）、`moment`（网页端发/删动态，含 visibleForFans、imgs）
 - **举报**：`report`（扫发现广场色情/广告动态，按关键词自动举报，已报过的不重复）
 - **直播**：`live`（`status` 开播没有 / `danmaku` 抓结构化弹幕 / `send` 发弹幕 / `like` 自动点赞）、`live_gift`
 - **手机 App（adb）**：`mobile`（status/signin/tasks/claim/watch/watchBangumi/watchLive/post/screenshot/back/discard）、`bangumi_unlock`
@@ -19,11 +19,11 @@
 
 | 项 | 值 |
 |---|---|
-| 主机系统 | Linux，Ubuntu 22.04.5 LTS，x86_64，内核 5.15.0-208-generic，主机名 um560 |
+| 主机系统 | Linux，Ubuntu 24.04.5 LTS，x86_64，内核 6.8.0-163-generic，主机名 um560 |
 | Node.js | v24.22.2 |
-| 无头 Chrome | Chrome 157.0.8103.78（CDP 端口 9344） |
-| 手机 | Xiaomi MIX 3，Android 10，adb 序列号 `712bfecd`（A 站 App 7.12.0.1338） |
-| 实测范围 | 上面这台 Linux 机器 + 这台手机，工具逐个调用验证过（登录/退出、评论/删评/楼中楼、点赞/收藏/投蕉、关注/取关、动态区、弹幕发送与抓取、直播状态/弹幕/点赞、手机养号等） |
+| 无头 Chrome | Chrome 159.0.8154.112（CDP 端口 9344） |
+| 手机 | Xiaomi MIX 3，Android 10，adb 序列号 `712bfecd`（A 站 App 7.12.0.1338）；**除每日任务和挂直播领香蕉外，其余都能走网页端完成，手机坏了不影响** |
+| 实测范围 | 上面这台 Linux 机器 + 这台手机，工具逐个调用验证过（登录/退出、评论/删评/楼中楼、点赞/收藏/投蕉、关注/取关、动态区、弹幕发送与抓取、直播状态/弹幕/点赞、私信收发与读会话、读文章正文、读视频播放直链、手机养号等） |
 | Windows | **没在真的 Windows 机器上跑过**，只做了代码层检查（路径走 `node:path`、无绝对路径、无 shell 调用、`chmod` 包 try、`execFile` 传参数数组） |
 
 ## 操作开关（features.*）
@@ -44,12 +44,12 @@
 | `follow` | 关注 | `acfun_follow` |
 | `unfollow` | 取关 | `acfun_unfollow` |
 | `search` | 搜索 / 内容信息 | `acfun_search` |
-| `contentInfo` | 内容信息 | `acfun_content_info` |
+| `contentInfo` | 内容信息 | `acfun_content_info`、`acfun_article_read`、`acfun_video_url` |
 | `mobile` | 手机操作 | `acfun_mobile` |
 | `patrol` | 巡逻 | `acfun_patrol` |
 | `daily` | 每日一轮 | `acfun_daily` |
 | `article` | 发文章 | `acfun_article_publish` |
-| `dm` | 私信 | `acfun_dm` |
+| `dm` | 私信 | `acfun_dm`、`acfun_dm_list`、`acfun_dm_read` |
 | `notify` | 消息中心 | `acfun_notify` |
 | `liveGift` | 直播礼物 | `acfun_live_gift` |
 | `bangumi` | 番剧解锁 | `acfun_bangumi_unlock` |

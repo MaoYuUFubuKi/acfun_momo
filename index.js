@@ -550,6 +550,10 @@ export function apply(ctx, config) {
     acfun_unfollow: 'unfollow',
     acfun_search: 'search',
     acfun_content_info: 'contentInfo',
+    acfun_article_read: 'contentInfo',
+    acfun_video_url: 'contentInfo',
+    acfun_dm_list: 'dm',
+    acfun_dm_read: 'dm',
     acfun_mobile: 'mobile',
     acfun_config: 'account',
     acfun_patrol: 'patrol',
@@ -1283,16 +1287,20 @@ export function apply(ctx, config) {
   register({
     name: 'acfun_comments',
     description:
-      '读 A 站某个视频/文章/动态的评论。返回高赞、最新、以及楼中楼。' + SOURCE_TYPE_DESC + ACCOUNT_DESC,
+      '读 A 站某个视频/文章/动态的评论。返回高赞、最新、以及楼中楼。' +
+      '只读最新一页（page 默认 1），但这一页的根评论和它们的楼中楼都会完整读出来，不截断。' +
+      SOURCE_TYPE_DESC + ACCOUNT_DESC,
     parameters: {
       type: 'object',
       properties: {
         sourceId: { type: 'string', description: '视频 id、文章 id，或动态 id（动态是 app 里那条，形如 5166004）' },
         sourceType: { type: 'string', description: SOURCE_TYPE_DESC },
         account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
-        page: { type: 'number', description: '页码，默认 1' },
+        page: { type: 'number', description: '页码，默认 1（最新一页）。一般不用改' },
         minLikes: { type: 'number', description: '只留至少这么多赞的，默认 0' },
         includeSub: { type: 'boolean', description: '是否带上楼中楼，默认 true' },
+        limit: { type: 'number', description: '根评论最多显示几条，默认 0 = 全部显示（不截断）' },
+        subLimit: { type: 'number', description: '每条根评论的楼中楼最多显示几条，默认 0 = 全部显示（不截断）' },
       },
       required: ['sourceId', 'sourceType'],
       additionalProperties: false,
@@ -1323,18 +1331,32 @@ export function apply(ctx, config) {
           return `${head}（${bits.join(' · ')}）`
         }
         if (!value.roots?.length && !value.hot?.length) return text(`没有评论（共 ${value.commentCount ?? 0} 条）`)
+        // 默认不截断：一页的根评论和它们的楼中楼全部显示出来。
+        // 2026-12-27 之前这里写死 slice(0,15)/slice(0,5)，导致 62 条评论的稿子只看到 15 条，
+        // 排在后面的评论永远读不到，回评时就像「列表延迟」。要截断得显式传 limit/subLimit。
+        const rootLimit = Number(args.limit ?? 0)
+        const subLimit = Number(args.subLimit ?? 0)
+        const shownRoots = rootLimit > 0 ? value.roots.slice(0, rootLimit) : value.roots
         const out = [`评论（共 ${value.commentCount ?? 0} 条 · 第 ${args.page || 1}/${value.totalPage ?? 1} 页）`]
         if (value.hot?.length) {
           out.push('—— 高赞 ——')
           for (const c of value.hot.slice(0, 5)) out.push(line(c))
         }
         out.push('—— 最新 ——')
-        for (const c of value.roots.slice(0, 15)) {
+        for (const c of shownRoots) {
           out.push(line(c))
           const kids = value.subs?.[String(c.commentId)]
-          if (kids?.length) for (const kid of kids.slice(0, 5)) out.push(line(kid, '  ↳ '))
-          else if (c.subCommentCount > 0) out.push(`  ↳ ${c.subCommentCount} 条楼中楼（未取）`)
+          if (kids?.length) {
+            const shownKids = subLimit > 0 ? kids.slice(0, subLimit) : kids
+            for (const kid of shownKids) out.push(line(kid, '  ↳ '))
+            const hidden = kids.length - shownKids.length
+            if (hidden > 0) out.push(`  ↳ （还有 ${hidden} 条楼中楼没显示，调大 subLimit 可看）`)
+          } else if (c.subCommentCount > 0) {
+            out.push(`  ↳ ${c.subCommentCount} 条楼中楼（未取）`)
+          }
         }
+        const hiddenRoots = value.roots.length - shownRoots.length
+        if (hiddenRoots > 0) out.push(`（还有 ${hiddenRoots} 条根评论没显示，调大 limit 可看）`)
         return text(out.join('\n'))
       },
     },
@@ -1351,7 +1373,14 @@ export function apply(ctx, config) {
           },
           exec.signal,
         )
-        return { ok: true, ...data }
+        return {
+          ok: true,
+          commentCount: data.commentCount ?? 0,
+          totalPage: data.totalPage ?? 1,
+          hot: data.hot || [],
+          roots: data.roots || [],
+          subs: data.subs || {},
+        }
       })
     },
   })
@@ -3438,11 +3467,12 @@ export function apply(ctx, config) {
     return () => { stopped = true; clearTimeout(first); clearInterval(iv) }
   })
 
-  // ── 11. 内容信息（发布时间 / 点赞数） ─────────────────────────
+  // ── 11. 内容信息（发布时间 / 点赞数 / 正文 / 播放地址）──────────
   register({
     name: 'acfun_content_info',
     description:
       '查 A 站某个视频/文章的发布时间、标题、点赞数、当前账号有没有点赞。发评论前想确认是不是老帖，用这个。' +
+      '文章会带上正文（纯文本）；视频会带上页面链接和各清晰度 m3u8 播放地址。' +
       SOURCE_TYPE_DESC +
       ACCOUNT_DESC,
     parameters: {
@@ -3451,6 +3481,7 @@ export function apply(ctx, config) {
         sourceId: { type: 'string', description: '视频 id 或文章 id' },
         sourceType: { type: 'string', description: SOURCE_TYPE_DESC },
         account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
+        maxChars: { type: 'number', description: '文章正文最多返回多少字，默认 2000；0 = 不带正文' },
       },
       required: ['sourceId', 'sourceType'],
       additionalProperties: false,
@@ -3465,19 +3496,31 @@ export function apply(ctx, config) {
           likeCount: { type: 'number' },
           isLike: { type: 'boolean' },
           createTimeMillis: { type: 'number' },
+          author: { type: 'string' },
+          pageUrl: { type: 'string' },
+          body: { type: 'string' },
+          videoId: { type: 'number' },
+          durationMillis: { type: 'number' },
+          playUrls: { type: 'array', items: { type: 'object', additionalProperties: true } },
           error: { type: 'string' },
         },
         additionalProperties: false,
       },
       render(args, value) {
         if (!value.ok) return renderError(value)
-        return text(
-          [
-            `《${value.title || '(无标题)'}》`,
-            `发布 ${value.ageDays ?? '?'} 天前 · 点赞 ${value.likeCount ?? '?'}`,
-            `本账号${value.isLike ? '已' : '未'}点赞`,
-          ].join('\n'),
-        )
+        const out = [
+          `《${value.title || '(无标题)'}》`,
+          `发布 ${value.ageDays ?? '?'} 天前 · 点赞 ${value.likeCount ?? '?'}`,
+          `本账号${value.isLike ? '已' : '未'}点赞`,
+        ]
+        if (value.author) out.push(`UP：${value.author}`)
+        if (value.pageUrl) out.push(`链接：${value.pageUrl}`)
+        if (value.playUrls?.length) {
+          out.push('播放地址：')
+          for (const p of value.playUrls) out.push(`  ${p.quality || '?'} ${p.url}`)
+        }
+        if (value.body) out.push('', '正文：', value.body)
+        return text(out.join('\n'))
       },
     },
     async execute(args, exec) {
@@ -3485,6 +3528,15 @@ export function apply(ctx, config) {
       const sourceType = requireSourceType(args.sourceType)
       return run(async () => {
         const meta = await client.contentMeta(args.sourceId, sourceType, exec.signal)
+        const limit = args.maxChars === 0 ? 0 : Number(args.maxChars ?? 2000)
+        let body = meta.body || ''
+        let truncated = false
+        if (limit > 0 && body.length > limit) {
+          body = body.slice(0, limit)
+          truncated = true
+        } else if (limit === 0) {
+          body = ''
+        }
         return {
           ok: true,
           title: meta.title || '',
@@ -3492,6 +3544,150 @@ export function apply(ctx, config) {
           likeCount: meta.likeCount ?? -1,
           isLike: meta.isLike === true,
           createTimeMillis: meta.createTimeMillis ?? 0,
+          author: meta.author || '',
+          pageUrl: meta.pageUrl || '',
+          body: truncated ? `${body}…（正文已截断，用 acfun_article_read 读全文）` : body,
+          videoId: meta.videoId ?? 0,
+          durationMillis: meta.durationMillis ?? 0,
+          playUrls: meta.playUrls || [],
+        }
+      })
+    },
+  })
+
+  // ── 11.5 读文章正文 / 读视频播放地址 ─────────────────────────
+  register({
+    name: 'acfun_article_read',
+    description:
+      '读一篇文章的正文（纯文本，段落用换行分开）。标题、UP、发布时间、正文、页面链接一起给。' +
+      '看完再决定评不评论。' + ACCOUNT_DESC,
+    parameters: {
+      type: 'object',
+      properties: {
+        articleId: { type: 'string', description: '文章 id（ac 号后面的数字）' },
+        maxChars: { type: 'number', description: '正文最多返回多少字，默认 8000；0 = 不截断' },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
+      },
+      required: ['articleId'],
+      additionalProperties: false,
+    },
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          ok: { type: 'boolean' },
+          articleId: { type: 'string' },
+          title: { type: 'string' },
+          author: { type: 'string' },
+          description: { type: 'string' },
+          createTimeMillis: { type: 'number' },
+          likeCount: { type: 'number' },
+          ageDays: { type: 'number' },
+          pageUrl: { type: 'string' },
+          body: { type: 'string' },
+          bodyChars: { type: 'number' },
+          truncated: { type: 'boolean' },
+          error: { type: 'string' },
+        },
+        additionalProperties: false,
+      },
+      render(args, value) {
+        if (!value.ok) return renderError(value)
+        const out = [
+          `《${value.title || '(无标题)'}》 ${value.author ? `· ${value.author}` : ''}`.trim(),
+          `ac${value.articleId} · 发布 ${value.ageDays ?? '?'} 天前 · 点赞 ${value.likeCount ?? '?'}`,
+        ]
+        if (value.description) out.push(`简介：${value.description}`)
+        if (value.pageUrl) out.push(value.pageUrl)
+        out.push('', value.body || '(没读到正文)')
+        if (value.truncated) out.push('', `（共 ${value.bodyChars} 字，已截断）`)
+        return text(out.join('\n'))
+      },
+    },
+    async execute(args, exec) {
+      return run(async () => {
+        const data = await client.articleBody(args.articleId, exec.signal)
+        const limit = Number(args.maxChars ?? 8000)
+        const full = data.body || ''
+        const cut = limit > 0 && full.length > limit
+        return {
+          ok: true,
+          articleId: data.articleId,
+          title: data.title || '',
+          author: data.author || '',
+          description: data.description || '',
+          createTimeMillis: data.createTimeMillis ?? 0,
+          likeCount: data.likeCount ?? -1,
+          ageDays: data.ageDays ?? -1,
+          pageUrl: data.pageUrl || '',
+          body: cut ? full.slice(0, limit) : full,
+          bodyChars: full.length,
+          truncated: cut,
+        }
+      })
+    },
+  })
+
+  register({
+    name: 'acfun_video_url',
+    description:
+      '读一个视频的播放直链（m3u8，按清晰度从高到低，含备用线路）。' +
+      '想下载、想本地播、想交给别的工具处理视频时用。直链带签名，会过期，用前现取。' + ACCOUNT_DESC,
+    parameters: {
+      type: 'object',
+      properties: {
+        acId: { type: 'string', description: '视频 ac 号（ac 后面的数字）' },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
+      },
+      required: ['acId'],
+      additionalProperties: false,
+    },
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          ok: { type: 'boolean' },
+          acId: { type: 'string' },
+          title: { type: 'string' },
+          author: { type: 'string' },
+          videoId: { type: 'number' },
+          durationMillis: { type: 'number' },
+          pageUrl: { type: 'string' },
+          playUrls: { type: 'array', items: { type: 'object', additionalProperties: true } },
+          error: { type: 'string' },
+        },
+        additionalProperties: false,
+      },
+      render(args, value) {
+        if (!value.ok) return renderError(value)
+        const out = [`《${value.title || '(无标题)'}》${value.author ? ` · ${value.author}` : ''}`]
+        if (value.pageUrl) out.push(`页面：${value.pageUrl}`)
+        if (value.videoId) out.push(`videoId：${value.videoId}`)
+        if (value.durationMillis) out.push(`时长：${Math.round(value.durationMillis / 1000)} 秒`)
+        if (value.playUrls?.length) {
+          out.push('播放地址：')
+          for (const p of value.playUrls) {
+            out.push(`  ${p.quality || '?'}${p.width ? ` ${p.width}x${p.height}` : ''} ${p.url}`)
+            if (p.backupUrl) out.push(`    备用 ${p.backupUrl}`)
+          }
+        } else {
+          out.push('没抓到播放地址（可能是番剧/付费稿）')
+        }
+        return text(out.join('\n'))
+      },
+    },
+    async execute(args, exec) {
+      return run(async () => {
+        const data = await client.videoPlayUrls(args.acId, exec.signal)
+        return {
+          ok: true,
+          acId: data.acId,
+          title: data.title || '',
+          author: data.author || '',
+          videoId: data.videoId ?? 0,
+          durationMillis: data.durationMillis ?? 0,
+          pageUrl: data.pageUrl || '',
+          playUrls: data.playUrls || [],
         }
       })
     },
@@ -4231,6 +4427,102 @@ export function apply(ctx, config) {
   })
 
   // ── 18. 私信 ──────────────────────────────────────────────────
+  // ── 18.5 读私信（网页端，不用手机）────────────────────────────
+  register({
+    name: 'acfun_dm_list',
+    description:
+      '读私信会话列表：每个会话的昵称、uid、时间、最后一句、未读数。' +
+      '想知道谁给本鱼发过私信、有没有新的，用这个。走无头 Chrome 的页面上下文（CDP），不用手机。' + ACCOUNT_DESC,
+    parameters: {
+      type: 'object',
+      properties: {
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
+      },
+      additionalProperties: false,
+    },
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          ok: { type: 'boolean' },
+          count: { type: 'number' },
+          items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+          shot: { type: 'string' },
+          error: { type: 'string' },
+        },
+        additionalProperties: false,
+      },
+      render(args, value) {
+        if (!value.ok) return renderError(value)
+        if (!value.items?.length) return text('私信列表是空的')
+        const out = [`私信会话 ${value.items.length} 个：`]
+        for (const it of value.items) {
+          const unread = it.unread ? ` · 未读 ${it.unread}` : ''
+          out.push(`· ${it.user}（uid ${it.uid || '?'}）${it.time ? ' · ' + it.time : ''}${unread}`)
+          if (it.content) out.push(`    ${String(it.content).slice(0, 60)}`)
+        }
+        return text(out.join('\n'))
+      },
+    },
+    async execute(args, exec) {
+      return run(async () => {
+        const r = await web.dmList()
+        return { ok: true, count: (r.items || []).length, items: r.items || [], shot: r.shot || '' }
+      })
+    },
+  })
+
+  register({
+    name: 'acfun_dm_read',
+    description:
+      '读某个私信会话的聊天记录（最近几条），不用手机。' +
+      '回复私信前用这个核对上下文：谁发的、最近几句说了什么。' +
+      'name 传对方昵称；不传就读当前打开的那个会话。走无头 Chrome 的页面上下文（CDP）。' + ACCOUNT_DESC,
+    parameters: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: '对方昵称（要和会话列表里显示的一字不差）；不传读当前会话' },
+        limit: { type: 'number', description: '最多读几条，默认 30' },
+        account: { type: 'string', enum: ['self'], description: ACCOUNT_DESC },
+      },
+      additionalProperties: false,
+    },
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          ok: { type: 'boolean' },
+          targetName: { type: 'string' },
+          count: { type: 'number' },
+          messages: { type: 'array', items: { type: 'object', additionalProperties: true } },
+          shot: { type: 'string' },
+          error: { type: 'string' },
+        },
+        additionalProperties: false,
+      },
+      render(args, value) {
+        if (!value.ok) return renderError(value)
+        const out = [`会话：${value.targetName || '?'}（${value.count ?? 0} 条）`]
+        for (const m of value.messages || []) {
+          out.push(`[${m.who === 'me' ? '本鱼' : '对方'}] ${m.content}`)
+        }
+        return text(out.join('\n'))
+      },
+    },
+    async execute(args, exec) {
+      return run(async () => {
+        const r = await web.dmRead({ targetName: args.name, limit: args.limit ?? 30 })
+        return {
+          ok: true,
+          targetName: r.targetName || '',
+          count: r.count ?? 0,
+          messages: r.messages || [],
+          shot: r.shot || '',
+        }
+      })
+    },
+  })
+
   register({
     name: 'acfun_dm',
     description:
