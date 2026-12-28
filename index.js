@@ -100,6 +100,7 @@ function flatConfig(settings) {
     logPath: settings.logPath,
     minCommentGapSeconds: settings.comment?.minGapSeconds,
     maxAgeDays: settings.comment?.maxAgeDays,
+    maxReplies: settings.comment?.maxReplies,
   }
 }
 

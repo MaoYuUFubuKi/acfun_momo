@@ -930,6 +930,12 @@ window.__ModuleLoader__.load({
             value: settings.comment?.maxAgeDays,
             onChange: (v) => update('comment.maxAgeDays', Number(v) || 0),
           }),
+          h(Field, {
+            label: '每条根评论最多接几条回复（0 = 不限制）',
+            type: 'number',
+            value: settings.comment?.maxReplies ?? 10,
+            onChange: (v) => update('comment.maxReplies', Number(v) || 0),
+          }),
         ),
 
         h('div', { style: groupStyle },
