@@ -398,6 +398,17 @@ export function apply(ctx, config) {
       return t && (t === c || t.startsWith(c) || c.startsWith(t))
     })
   }
+  // 2026-12-28：列表比上一轮基线短，多半是页面没加载全（比如发完私信 quietWatchRefreshDm
+  // 在懒加载中途只读到 1 条会话，把 19 条的基线盖成 1 条，下一轮扫描把 18 个旧会话全当新私信推了）。
+  // 规则：变短时不缩基线，只把新签名并进去；变长或等长才整体替换。
+  function mergeDmKeys(prevKeys, keys) {
+    const prev = Array.isArray(prevKeys) ? prevKeys : []
+    if (keys.length < prev.length) {
+      client.log(`✉️ 私信列表 ${keys.length} 条 < 基线 ${prev.length} 条，当成没加载全，不缩基线`)
+      return [...new Set([...prev, ...keys])]
+    }
+    return keys
+  }
   async function watchDmTick() {
     try {
       if (typeof web?.dmList === 'function') {
@@ -414,6 +425,7 @@ export function apply(ctx, config) {
         }
         const seen = new Set(prev.dmKeys)
         const raw = list.filter((x) => !seen.has(sig(x)))
+        const nextKeys = mergeDmKeys(prev.dmKeys, keys)
         // 自己发过的话留 7 天：会话列表预览切回自己旧消息时，别当成新私信再报一遍
         const pendingAll = (Array.isArray(prev.dmPendingSent) ? prev.dmPendingSent : []).filter((p) => Date.now() - (p.at || 0) < 7 * 24 * 60 * 60_000).slice(-200)
         const used = new Set()
@@ -427,7 +439,7 @@ export function apply(ctx, config) {
         }
         const pending = pendingAll.filter((_, i) => !used.has(i))
         const now = readWatchState()
-        writeWatchState({ ...now, dmKeys: keys, newDms: incoming, dmAt: Date.now(), dmPendingSent: pending, dmScanCount: list.length })
+        writeWatchState({ ...now, dmKeys: nextKeys, newDms: incoming, dmAt: Date.now(), dmPendingSent: pending, dmScanCount: list.length })
         if (raw.length) client.log(`✉️ 私信对比：发出累计 ${Number(prev.dmSentCount) || 0}，扫描到新变化 ${raw.length}（自己发的 ${ownCount}，新收到 ${incoming.length}）`)
         if (incoming.length) client.log('✉️ 监听：新私信 ' + incoming.length + ' 条（' + incoming.map((x) => x.user).join('、') + '）')
         return { freshDms: incoming }
@@ -444,7 +456,7 @@ export function apply(ctx, config) {
       const list = d.items || []
       const sig = (x) => String(x.user || '') + '|' + String(x.content || '')
       const prev = readWatchState()
-      writeWatchState({ ...prev, dmKeys: list.map(sig), newDms: [] })
+      writeWatchState({ ...prev, dmKeys: mergeDmKeys(prev.dmKeys, list.map(sig)), newDms: [] })
     } catch {}
   }
 
@@ -726,6 +738,7 @@ export function apply(ctx, config) {
       }
       if (online) {
         const done = await mobile.signIn()
+        try { await mobile.screenOff() } catch {}
         return { ok: true, via: 'mobile', message: '手机 App 已签到', bananaDelta: 0, shot: done.shot }
       }
       if (mode === 'mobile') {
@@ -3703,7 +3716,8 @@ export function apply(ctx, config) {
       'tasks（我的→任务中心，返回任务文本+截图）、claim（回任务中心点「领取」）、' +
       'watch（任务中心→看视频25分钟→排行榜第一条→播放，并启动后台每分钟 KEYCODE_WAKEUP 防息屏，' +
       'minutes 默认 30，任务要 25 分钟所以别少于 25）、post（发现→铅笔→输入→发布，**会真的发出去**）、watchBangumi（看番剧任务挂时长）、watchLive（看直播任务挂时长）、openFavorites/newFolder/delFolder（收藏夹增删，在 App 里）、screenshot、back、discard（发动态的草稿弹窗选不保存）。' +
-      '截图路径会返回，用 read_image 看。',
+      '截图路径会返回，用 read_image 看。' +
+      '除了 status / sleep / watch / watchBangumi / watchLive，其他动作做完会自动息屏。',
     parameters: {
       type: 'object',
       properties: {
@@ -3857,7 +3871,10 @@ export function apply(ctx, config) {
     async execute(args, exec) {
       const action = args.action
       const account = 'self'
+      // 挂机类要亮屏到点，status 只是读状态，sleep 本来就要熄 —— 这几种不自动息屏
+      const keepAwake = ['watch', 'watchBangumi', 'watchLive', 'status', 'sleep'].includes(action)
       return run(async () => {
+        try {
         if (action === 'status') return { ok: true, action, ...(await mobile.status()) }
         if (action === 'launch') {
           await mobile.launch()
@@ -3990,6 +4007,12 @@ export function apply(ctx, config) {
           return { ok: true, action }
         }
         return failed({ error: `不认识的动作：${action}` })
+        } finally {
+          // 2026-12-27：手机用完了自动息屏，别让屏幕一直亮着
+          if (!keepAwake) {
+            try { await mobile.screenOff() } catch {}
+          }
+        }
       })
     },
   })
@@ -4164,6 +4187,7 @@ export function apply(ctx, config) {
             const st = await mobile.status()
             if (st.online) {
               await mobile.signIn()
+              try { await mobile.screenOff() } catch {}
               signinVia = 'mobile'
             } else {
               const done = await client.signIn('self', exec.signal)
@@ -4255,6 +4279,7 @@ export function apply(ctx, config) {
             const data = await mobile.tasks()
             tasks = data.tasks.map((t) => ({ text: t.text, action: t.action }))
             shot = data.shot
+            try { await mobile.screenOff() } catch {}
           } catch (error) {
             errors.push(`手机任务中心：${error.message}`)
           }
