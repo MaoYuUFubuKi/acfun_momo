@@ -931,6 +931,7 @@ export function apply(ctx, config) {
                 checkIntervalSec: Math.max(15, Number(cfg.checkIntervalSec) || 60),
                 recordMaxMinutes: Math.max(1, Number(cfg.recordMaxMinutes) || 360),
                 outDir: liveOutDir(),
+                recordEnabled: liveRecordEnabled(),
               })
               return
             }
@@ -2740,6 +2741,11 @@ export function apply(ctx, config) {
     const cfg = getSettings().live || {}
     return cfg.outDir || join(DATA_DIR, 'recordings')
   }
+  // 录制总开关：false 时所有监控都不自动录，在录的也会被停掉
+  function liveRecordEnabled() {
+    const cfg = getSettings().live || {}
+    return cfg.recordEnabled !== false
+  }
   function startLiveRecord(uid) {
     try {
       const script = join(PLUGIN_ROOT, 'lib', 'live-record.mjs')
@@ -2799,6 +2805,12 @@ export function apply(ctx, config) {
       if (!uid) continue
       const rt = state.runtime[uid] || (state.runtime[uid] = {})
       if (rt.recording && rt.pid && !pidAlive(rt.pid)) rt.recording = false
+      const recOn = liveRecordEnabled()
+      if (!recOn && rt.recording && rt.pid && pidAlive(rt.pid)) {
+        try { process.kill(Number(rt.pid), 'SIGTERM') } catch {}
+        rt.recording = false
+        rt.pid = 0
+      }
       let st = null
       try { st = await web.liveStatus({ liveUid: uid }) } catch (e) { rt.lastError = String(e && e.message || e); continue }
       const wasLive = rt.live === true
@@ -2824,7 +2836,7 @@ export function apply(ctx, config) {
         }
       }
       // 已经开着自动录制但中途才打开选项时（开播时还没勾），也要补起录
-      if (rt.live && m.autoRecord) {
+      if (rt.live && m.autoRecord && recOn) {
         const already = rt.recording && rt.pid && pidAlive(rt.pid)
         if (!already) {
           const pid = startLiveRecord(uid)
@@ -2982,6 +2994,7 @@ export function apply(ctx, config) {
           text: { type: 'string' },
           shot: { type: 'string' },
           monitors: { type: 'array', items: { type: 'object', additionalProperties: true } },
+          recordEnabled: { type: 'boolean' },
           error: { type: 'string' },
         },
         additionalProperties: false,
@@ -2990,6 +3003,7 @@ export function apply(ctx, config) {
         if (!value.ok) return renderError(value)
         if (value.action === 'monitor_list' || value.action === 'monitor_check') {
           const lines = []
+          lines.push('录制总开关：' + (value.recordEnabled === false ? '关（开播不自动录）' : '开'))
           for (const m of value.monitors || []) {
             const states = []
             if (m.live) states.push('直播中(' + (m.title || '') + (m.recording ? '' : '，未录制') + ')')
@@ -3085,7 +3099,7 @@ export function apply(ctx, config) {
             const rt = (st.runtime || {})[String(m.uid)] || {}
             return { uid: String(m.uid), name: m.name || rt.name || '', live: rt.live === true, title: rt.title || '', recording: rt.recording === true, recordingDir: rt.recordingDir || '', viewers: rt.viewers || '', fans: rt.fans || '', lastCheck: rt.lastCheck || 0, notify: m.notify !== false, autoRecord: m.autoRecord === true }
           })
-          return { ok: true, action, monitors }
+          return { ok: true, action, monitors, recordEnabled: liveRecordEnabled() }
         }
         throw new AcfunError('action 只能是 status / danmaku / send / like / monitor_add / monitor_remove / monitor_list / monitor_check')
       })
