@@ -238,7 +238,7 @@ window.__ModuleLoader__.load({
       const [liveName, setLiveName] = React.useState('')
       const [liveAutoRecord, setLiveAutoRecord] = React.useState(false)
       const [liveNotify, setLiveNotify] = React.useState(true)
-      const [liveMeta, setLiveMeta] = React.useState({ checkIntervalSec: 60, recordMaxMinutes: 360, outDir: '' })
+      const [liveMeta, setLiveMeta] = React.useState({ checkIntervalSec: 60, recordMaxMinutes: 360, outDir: '', recordEnabled: true })
       const [picker, setPicker] = React.useState(null)
       const [fsMeta, setFsMeta] = React.useState({ defaultDir: '', workDir: '' })
       const [wakeInfo, setWakeInfo] = React.useState(null)
@@ -335,7 +335,7 @@ window.__ModuleLoader__.load({
         try {
           const j = await liveCall()
           setLiveRows(j.monitors || [])
-          setLiveMeta({ checkIntervalSec: j.checkIntervalSec || 60, recordMaxMinutes: j.recordMaxMinutes || 360, outDir: j.outDir || '' })
+          setLiveMeta({ checkIntervalSec: j.checkIntervalSec || 60, recordMaxMinutes: j.recordMaxMinutes || 360, outDir: j.outDir || '', recordEnabled: j.recordEnabled !== false })
         } catch (e) { setLiveMsg(String((e && e.message) || e)) }
       }
       async function liveAct(body, okMsg) {
@@ -1160,7 +1160,7 @@ window.__ModuleLoader__.load({
         h('div', { style: groupStyle },
           h(SectionTitle, null, '直播监控'),
           h('p', { style: { fontSize: 12, opacity: 0.72, margin: '0 0 10px', lineHeight: 1.6 } },
-            '盯着直播间：开播提醒 / 自动录制 / 下播提醒。检查间隔 ' + liveMeta.checkIntervalSec + ' 秒，录制最长 ' + liveMeta.recordMaxMinutes + ' 分钟，输出 ' + (liveMeta.outDir || 'data/recordings') + '。'),
+            '盯着直播间：开播提醒 / 自动录制 / 下播提醒。检查间隔 ' + liveMeta.checkIntervalSec + ' 秒，录制最长 ' + liveMeta.recordMaxMinutes + ' 分钟，输出 ' + (liveMeta.outDir || 'data/recordings') + '。录制总开关：' + (liveMeta.recordEnabled === false ? '关' : '开') + '。'),
           h(Field, {
             label: '录制最长多少分钟（到点自动停）',
             type: 'number',
@@ -1193,6 +1193,7 @@ window.__ModuleLoader__.load({
                 h('div', { key: m.uid, style: { display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', borderTop: '1px solid color-mix(in srgb, currentColor 10%, transparent)', flexWrap: 'wrap' } },
                   h('span', { style: { flex: 1, minWidth: 200, fontSize: 13 } },
                     'uid ' + m.uid + '：' + (m.name || '?') + ' · ' + (m.live ? '直播中' + (m.title ? '《' + m.title + '》' : '') : '未开播') + (m.recording ? ' · 录制中' : '') + (m.viewers ? ' · 在线 ' + m.viewers : '') + ' · ' + (m.notify ? '开播提醒' : '不提醒') + (m.autoRecord ? ' / 自动录制' : '')),
+                  h('button', { type: 'button', disabled: liveBusy, onClick: () => liveAct({ action: 'record', uid: m.uid, autoRecord: !m.autoRecord }, m.autoRecord ? '已关闭该监控的自动录制' : '已开启该监控的自动录制'), style: favSmallBtn }, m.autoRecord ? '关录制' : '开录制'),
                   h('button', { type: 'button', disabled: liveBusy, onClick: () => liveAct({ action: 'remove', uid: m.uid }, '已移除'), style: favSmallBtn }, '移除'),
                 ),
               ))

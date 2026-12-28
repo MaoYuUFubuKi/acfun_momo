@@ -960,6 +960,32 @@ export function apply(ctx, config) {
               sendJson(res, 200, { ok: true, monitors: liveMonRows(readLiveMon()) })
               return
             }
+            if (action === 'record') {
+              // 2026-12-28：单个监控的自动录制开关（不用重新加一遍监控）
+              const uid = String(body.uid || '')
+              const st = readLiveMon()
+              st.monitors = st.monitors || []
+              const m = st.monitors.find((x) => String(x.uid) === uid)
+              if (!m) throw new Error('没找到这个监控：' + uid)
+              m.autoRecord = body.autoRecord === true
+              if (st.runtime && st.runtime[uid]) {
+                const rt = st.runtime[uid]
+                if (!m.autoRecord) {
+                  if (rt.recording && rt.pid && pidAlive(rt.pid)) { try { process.kill(Number(rt.pid), 'SIGTERM') } catch {} }
+                  rt.recording = false
+                  rt.pid = 0
+                } else if (rt.live && liveRecordEnabled()) {
+                  const already = rt.recording && rt.pid && pidAlive(rt.pid)
+                  if (!already) {
+                    const pid = startLiveRecord(uid)
+                    if (pid) { rt.recording = true; rt.pid = pid; rt.recordingSince = Date.now(); rt.recordingDir = liveOutDir() }
+                  }
+                }
+              }
+              writeLiveMon(st)
+              sendJson(res, 200, { ok: true, monitors: liveMonRows(readLiveMon()) })
+              return
+            }
             if (action === 'check') {
               const st = await liveMonitorTick()
               sendJson(res, 200, { ok: true, monitors: liveMonRows(st) })
@@ -2939,14 +2965,14 @@ export function apply(ctx, config) {
     parameters: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['status', 'danmaku', 'send', 'like', 'monitor_add', 'monitor_remove', 'monitor_list', 'monitor_check'], description: '默认 status；like = 自动点赞；monitor_* = 直播监控' },
+        action: { type: 'string', enum: ['status', 'danmaku', 'send', 'like', 'monitor_add', 'monitor_remove', 'monitor_record', 'monitor_list', 'monitor_check'], description: '默认 status；like = 自动点赞；monitor_* = 直播监控' },
         liveUid: { type: 'string', description: '直播间号 / 主播 uid' },
         text: { type: 'string', description: 'send 的弹幕内容' },
         seconds: { type: 'number', description: 'danmaku 抓多少秒，默认 30（5-600）' },
         autoLike: { type: 'boolean', description: 'danmaku 录的时候顺手每 5 秒点一次赞' },
         count: { type: 'number', description: 'like 点多少次，默认 10（最多 500）' },
         intervalMs: { type: 'number', description: 'like 间隔毫秒，默认 800' },
-        autoRecord: { type: 'boolean', description: 'monitor_add 用：开播时自动录制，默认 false' },
+        autoRecord: { type: 'boolean', description: 'monitor_add 用：开播时自动录制，默认 false；monitor_record 用：true 开 / false 关' },
         notify: { type: 'boolean', description: 'monitor_add 用：开播时用 proactive 提醒，默认 true' },
         name: { type: 'string', description: 'monitor_add 用：主播名（可选，自动取）' },
       },
@@ -3036,6 +3062,7 @@ export function apply(ctx, config) {
         }
         if (value.action === 'like') return text('自动点赞：点了 ' + (value.clicked ?? 0) + ' / ' + (value.count ?? 0) + ' 次')
         if (value.action === 'monitor_add') return text('已加入直播监控：uid ' + (value.liveUid || ''))
+        if (value.action === 'monitor_record') return text((args.autoRecord === true ? '已开启' : '已关闭') + '该监控的自动录制：uid ' + (value.liveUid || ''))
         if (value.action === 'monitor_remove') return text('已移除直播监控：uid ' + (value.liveUid || ''))
         return text((value.ok ? '已发弹幕：' : '可能没发出去：') + (value.text || '') + (value.shot ? '\n截图：' + value.shot : ''))
       },
@@ -3093,6 +3120,29 @@ export function apply(ctx, config) {
           writeLiveMon(st)
           return { ok: true, action, liveUid: String(args.liveUid) }
         }
+        if (action === 'monitor_record') {
+          const uid = normalizeLiveUid(args.liveUid)
+          const st = readLiveMon()
+          const m = (st.monitors || []).find((x) => String(x.uid) === uid)
+          if (!m) throw new AcfunError('没找到这个监控：' + uid)
+          m.autoRecord = args.autoRecord === true
+          if (st.runtime && st.runtime[uid]) {
+            const rt = st.runtime[uid]
+            if (!m.autoRecord) {
+              if (rt.recording && rt.pid && pidAlive(rt.pid)) { try { process.kill(Number(rt.pid), 'SIGTERM') } catch {} }
+              rt.recording = false
+              rt.pid = 0
+            } else if (rt.live && liveRecordEnabled()) {
+              const already = rt.recording && rt.pid && pidAlive(rt.pid)
+              if (!already) {
+                const pid = startLiveRecord(uid)
+                if (pid) { rt.recording = true; rt.pid = pid; rt.recordingSince = Date.now(); rt.recordingDir = liveOutDir() }
+              }
+            }
+          }
+          writeLiveMon(st)
+          return { ok: true, action, liveUid: uid }
+        }
         if (action === 'monitor_list' || action === 'monitor_check') {
           const st = action === 'monitor_check' ? await liveMonitorTick() : readLiveMon()
           const monitors = (st.monitors || []).map((m) => {
@@ -3101,7 +3151,7 @@ export function apply(ctx, config) {
           })
           return { ok: true, action, monitors, recordEnabled: liveRecordEnabled() }
         }
-        throw new AcfunError('action 只能是 status / danmaku / send / like / monitor_add / monitor_remove / monitor_list / monitor_check')
+        throw new AcfunError('action 只能是 status / danmaku / send / like / monitor_add / monitor_remove / monitor_record / monitor_list / monitor_check')
       })
     },
   })
