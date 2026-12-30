@@ -1097,6 +1097,12 @@ window.__ModuleLoader__.load({
             value: settings.report?.rankLimit,
             onChange: (v) => update('report.rankLimit', Math.max(0, Number(v) || 10)),
           }),
+          h(Field, {
+            label: '每条内容最多扫几条评论（0 = 不限）',
+            type: 'number',
+            value: settings.report?.commentMax,
+            onChange: (v) => update('report.commentMax', Math.max(0, Number(v) || 0)),
+          }),
           h('div', { style: { marginBottom: 10 } },
             h(Toggle, {
               checked: settings.report?.scanComments !== false,

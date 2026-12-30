@@ -6097,7 +6097,7 @@ export function apply(ctx, config) {
   })
 
   // 扫广告：动态区（发现广场）+ 关注动态 + 它们的评论区 + 文章榜/视频榜评论区；acfun_report 工具和后台自动都用这个
-  async function scanSpam({ pages = 2, count = 20, dryRun = false, scanComments = true, feedsLimit = 0, rankLimit = 0, commentMax = 60 } = {}, signal) {
+  async function scanSpam({ pages = 2, count = 20, dryRun = false, scanComments = true, feedsLimit = 0, rankLimit = 0, commentMax = 0 } = {}, signal) {
     let pcursor = ''
     let scanned = 0
     const items = []
@@ -6233,7 +6233,7 @@ export function apply(ctx, config) {
           scanComments: args.dryRun !== true,
           feedsLimit: args.dryRun === true ? 0 : (Number(rc.feedsLimit) || 10),
           rankLimit: args.dryRun === true ? 0 : (Number(rc.rankLimit) || 10),
-          commentMax: Number(rc.commentMax) || 60,
+          commentMax: Math.max(0, Number(rc.commentMax) || 0),
         }, exec.signal)
         return { ok: true, ...r }
       })
@@ -6268,7 +6268,7 @@ export function apply(ctx, config) {
           scanComments: c.scanComments !== false,
           feedsLimit: Math.max(0, Number(c.feedsLimit ?? 10)),
           rankLimit: Math.max(0, Number(c.rankLimit ?? 10)),
-          commentMax: Math.max(1, Number(c.commentMax) || 60),
+          commentMax: Math.max(0, Number(c.commentMax) || 0),
         })
         oplogLine('[spam-auto] ' + (inNight ? '夜间' : '白天') + '扫：动态区 ' + r.scanned + ' 条，举报 ' + r.reported + ' 条')
       } catch (e) {
