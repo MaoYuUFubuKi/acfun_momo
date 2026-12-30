@@ -6081,9 +6081,50 @@ export function apply(ctx, config) {
     },
   })
 
+  // 扫动态区（动态本身 + 评论区）的广告；acfun_report 工具和后台自动都用这个
+  async function scanSpam({ pages = 2, count = 20, dryRun = false, scanComments = true } = {}, signal) {
+    let pcursor = ''
+    let scanned = 0
+    const items = []
+    let reported = 0
+    const wait = (ms) => new Promise((res) => setTimeout(res, ms))
+    for (let p = 0; p < pages; p++) {
+      const r = await client.squareFeed({ pcursor, count }, signal)
+      const list = r.items || []
+      scanned += list.length
+      for (const it of list) {
+        if (it.type !== 'moment') continue
+        if (isSpam(it.text || '')) {
+          items.push(it)
+          if (!dryRun) {
+            try {
+              const done = await reportSpamMoment(client, it, signal)
+              if (done.reported) reported++
+            } catch (e) {
+              client.log('🚩 举报失败 ' + it.id + '：' + e.message)
+            }
+            await wait(800)
+          }
+        }
+        // 评论区里的广告也扫（动态有评论时才翻）
+        if (!dryRun && scanComments && (it.commentCount ?? 0) > 0) {
+          try {
+            reported += await reportSpamInMomentComments(client, it.id, signal, { max: 60 })
+          } catch (e) {
+            client.log('🚩 评论举报失败 ' + it.id + '：' + e.message)
+          }
+        }
+      }
+      if (!r.pcursor) break
+      pcursor = r.pcursor
+    }
+    if (reported > 0) client.log('🚩 发现广场举报广告 ' + reported + ' 条')
+    return { scanned, matched: items.length, reported, items }
+  }
+
   register({
     name: 'acfun_report',
-    description: '发现广场广告/色情动态自动举报：扫动态区 feed，匹配广告关键词的调 /rest/pc-direct/exposures/spam（罪名=广告）。已举报过的记在 data/reported-spam.json，不重复报。dryRun=true 只列不报。',
+    description: '发现广场广告/色情动态自动举报：扫动态区 feed，匹配广告关键词的调 /rest/pc-direct/exposures/spam（罪名=广告），顺带扫每条动态的评论区（含楼中楼）广告评论。已举报过的记在 data/reported-spam.json，不重复报。dryRun=true 只列不报。后台还会按 report.auto / report.intervalMinutes 自动扫（默认开、30 分钟一次），不用手动调。',
     parameters: {
       type: 'object',
       properties: {
@@ -6118,44 +6159,43 @@ export function apply(ctx, config) {
       return run(async () => {
         const pages = Math.max(1, Math.min(10, Number(args.pages) || 2))
         const count = Math.max(1, Math.min(50, Number(args.count) || 20))
-        let pcursor = ''
-        let scanned = 0
-        const items = []
-        let reported = 0
-        for (let p = 0; p < pages; p++) {
-          const r = await client.squareFeed({ pcursor, count }, exec.signal)
-          const list = r.items || []
-          scanned += list.length
-          for (const it of list) {
-            if (it.type !== 'moment') continue
-            if (isSpam(it.text || '')) {
-              items.push(it)
-              if (args.dryRun !== true) {
-                try {
-                  const done = await reportSpamMoment(client, it, exec.signal)
-                  if (done.reported) reported++
-                } catch (e) {
-                  client.log('🚩 举报失败 ' + it.id + '：' + e.message)
-                }
-                await new Promise((res) => setTimeout(res, 800))
-              }
-            }
-            // 评论区里的广告也扫（动态有评论时才翻）
-            if (args.dryRun !== true && (it.commentCount ?? 0) > 0) {
-              try {
-                reported += await reportSpamInMomentComments(client, it.id, exec.signal, { max: 60 })
-              } catch (e) {
-                client.log('🚩 评论举报失败 ' + it.id + '：' + e.message)
-              }
-            }
-          }
-          if (!r.pcursor) break
-          pcursor = r.pcursor
-        }
-        if (reported > 0) client.log('🚩 发现广场举报广告 ' + reported + ' 条')
-        return { ok: true, scanned, matched: items.length, reported, items }
+        const r = await scanSpam({ pages, count, dryRun: args.dryRun === true, scanComments: args.dryRun !== true }, exec.signal)
+        return { ok: true, ...r }
       })
     },
+  })
+
+  // 自动举报广告：后台定时扫动态区（动态本身 + 评论区），不用每次手动调 acfun_report
+  ctx.effect(() => {
+    let stopped = false
+    const statePath = join(DATA_DIR, 'spam-auto-state.json')
+    const readLast = () => { try { return Number(JSON.parse(readFileSync(statePath, 'utf8')).lastRun) || 0 } catch { return 0 } }
+    const writeLast = (t) => { try { writeFileSync(statePath, JSON.stringify({ lastRun: t }) + '\n') } catch {} }
+    let lastRun = readLast()
+    const tick = async () => {
+      if (stopped) return
+      try {
+        const c = getSettings().report || {}
+        if (c.auto === false) return
+        const iv = Math.max(5, Number(c.intervalMinutes) || 30) * 60_000
+        if (lastRun && Date.now() - lastRun < iv) return
+        lastRun = Date.now()
+        writeLast(lastRun)
+        const r = await scanSpam({
+          pages: Math.max(1, Math.min(10, Number(c.pages) || 2)),
+          count: Math.max(1, Math.min(50, Number(c.count) || 20)),
+          scanComments: c.scanComments !== false,
+        })
+        oplogLine('[spam-auto] 扫 ' + r.scanned + ' 条，举报 ' + r.reported + ' 条')
+      } catch (e) {
+        try { client.log('🚩 自动扫广告出错：' + String(e && e.message || e)) } catch {}
+      }
+    }
+    const first = setTimeout(tick, 20000)
+    if (first.unref) first.unref()
+    const iv = setInterval(tick, 60_000)
+    if (iv.unref) iv.unref()
+    return () => { stopped = true; clearTimeout(first); clearInterval(iv) }
   })
 
   // ── 33. proactive 定时计划（trigger.json 规则 → 导出计划 + 插件自己按规则叫醒） ──
