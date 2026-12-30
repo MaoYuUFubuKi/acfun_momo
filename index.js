@@ -6094,7 +6094,8 @@ export function apply(ctx, config) {
       scanned += list.length
       for (const it of list) {
         if (it.type !== 'moment') continue
-        if (isSpam(it.text || '')) {
+        const adMoment = isSpam(it.text || '')
+        if (adMoment) {
           items.push(it)
           if (!dryRun) {
             try {
@@ -6106,10 +6107,10 @@ export function apply(ctx, config) {
             await wait(800)
           }
         }
-        // 评论区里的广告也扫（动态有评论时才翻）
+        // 评论区里的广告也扫（动态有评论时才翻）；广告动态下 IP 属香港的回复也当广告号一起报
         if (!dryRun && scanComments && (it.commentCount ?? 0) > 0) {
           try {
-            reported += await reportSpamInMomentComments(client, it.id, signal, { max: 60 })
+            reported += await reportSpamInMomentComments(client, it.id, signal, { max: 60, adMoment })
           } catch (e) {
             client.log('🚩 评论举报失败 ' + it.id + '：' + e.message)
           }
