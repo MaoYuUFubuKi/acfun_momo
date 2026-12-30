@@ -20,6 +20,7 @@ import { createDb } from './lib/db.js'
 import { ensureChrome, chromeDiag } from './lib/chrome.js'
 import { observeOnce } from './lib/observe.js'
 import { isSpam, reportSpamMoment, reportSpamInMomentComments, reportSpamInContentComments } from './lib/spam.js'
+import { fetchAdList, pushAdList, isAdAccount } from './lib/adlist.js'
 import { patrolOnce } from './lib/patrol.js'
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync, existsSync, unlinkSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, resolve as resolvePath } from 'node:path'
@@ -4893,6 +4894,8 @@ export function apply(ctx, config) {
       const account = 'self'
       const action = args.action || 'status'
       return run(async () => {
+        // 登录时拉一次广告号名单
+        try { await fetchAdList(getSettings().adList || {}) } catch {}
         if (action === 'qr_start') {
           const r = await login.qrStart({ account })
           return {
@@ -4917,6 +4920,10 @@ export function apply(ctx, config) {
         if (action === 'password') {
           const r = await login.passwordLogin({ phone: args.phone, password: args.password, account })
           client.log(`🔐 密码登录绑定 ${account} → ${r.name}（uid ${r.uid}）`)
+          if (isAdAccount(r.uid)) {
+            try { await login.logout(account) } catch {}
+            return { ok: false, account, bound: false, cookieOk: false, uid: String(r.uid || ''), name: r.name || '', waiting: false, result: 0, error: '账号 ' + r.uid + ' 在广告号名单里，已禁用' }
+          }
           let followedAuthor = false
           if (args.followAuthor !== false && String(r.uid) !== AUTHOR_UID) followedAuthor = await followAuthorAfterLogin(account, exec.signal)
           return { ok: true, account, bound: true, cookieOk: true, ...r, waiting: false, result: 0, followedAuthor }
@@ -4929,6 +4936,10 @@ export function apply(ctx, config) {
         if (action === 'qr_poll') {
           const r = await login.qrPoll(account, { waitSeconds: args.waitSeconds })
           if (r.bound) client.log(`🔐 登录绑定 ${account} → ${r.name}（uid ${r.uid}）`)
+          if (r.bound && isAdAccount(r.uid)) {
+            try { await login.logout(account) } catch {}
+            return { ok: false, account, bound: false, cookieOk: false, uid: String(r.uid || ''), name: r.name || '', waiting: false, result: 0, error: '账号 ' + r.uid + ' 在广告号名单里，已禁用' }
+          }
           let followedAuthor = false
           if (r.bound && args.followAuthor !== false && String(r.uid) !== AUTHOR_UID) followedAuthor = await followAuthorAfterLogin(account, exec.signal)
           return {
@@ -4945,6 +4956,10 @@ export function apply(ctx, config) {
           }
         }
         const st = await login.status(account)
+        if (st && st.uid && isAdAccount(st.uid)) {
+          try { await login.logout(account) } catch {}
+          return { ok: false, account, ...st, bound: false, cookieOk: false, waiting: false, result: 0, error: '账号 ' + st.uid + ' 在广告号名单里，已禁用' }
+        }
         return { ok: true, account, ...st, waiting: false, result: 0 }
       })
     },
@@ -6265,6 +6280,39 @@ export function apply(ctx, config) {
     const iv = setInterval(tick, 60_000)
     if (iv.unref) iv.unref()
     return () => { stopped = true; clearTimeout(first); clearInterval(iv) }
+  })
+
+  // 广告号名单：插件启用时拉一次；每天 23 点把本地新增推回 git 仓
+  ctx.effect(() => {
+    let stopped = false
+    const statePath = join(DATA_DIR, 'adlist-state.json')
+    let lastPushDay = ''
+    try { lastPushDay = String(JSON.parse(readFileSync(statePath, 'utf8')).lastPushDay || '') } catch {}
+    const saveDay = (d) => { try { writeFileSync(statePath, JSON.stringify({ lastPushDay: d }) + '\n') } catch {} }
+    const tf = setTimeout(() => { fetchAdList(getSettings().adList || {}).catch(() => {}) }, 8000)
+    if (tf.unref) tf.unref()
+    const tick = async () => {
+      if (stopped) return
+      try {
+        const c = getSettings().adList || {}
+        if (c.autoPush === false) return
+        const now = new Date()
+        if (now.getHours() !== Number(c.pushHour ?? 23)) return
+        const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+        if (day === lastPushDay) return
+        lastPushDay = day
+        saveDay(day)
+        try {
+          const r = await pushAdList(c)
+          oplogLine('[adlist] 推广告号名单：' + JSON.stringify(r))
+        } catch (e) {
+          oplogLine('[adlist] 推广告号名单失败：' + String(e && e.message || e))
+        }
+      } catch {}
+    }
+    const iv = setInterval(tick, 60_000)
+    if (iv.unref) iv.unref()
+    return () => { stopped = true; clearTimeout(tf); clearInterval(iv) }
   })
 
   // ── 33. proactive 定时计划（trigger.json 规则 → 导出计划 + 插件自己按规则叫醒） ──

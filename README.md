@@ -131,6 +131,8 @@
 | 自动举报 | 定时 (`report.nightIntervalMinutes` / `report.dayIntervalMinutes`) | 0–4 点每 10 分钟一次，4–24 点每 60 分钟一次 |
 | 自动举报 | 范围 (`report.pages` / `report.count` / `report.feedsLimit` / `report.rankLimit` / `report.commentMax`) | 动态区 1 页 × 20 条、关注动态 10 条、文章榜/视频榜各 10 条，每条内容评论最多扫 60 条 |
 | 自动举报 | 顺带扫评论区 (`report.scanComments`) | 默认开；已举报过记在 `data/reported-spam.json` |
+| 广告号名单 | 名单仓 (`adList.repo`) | 默认 `MaoYuUFubuKi/acfun_ad_ids`，文件 `ad-accounts.json`；插件启用/登录时拉一次 |
+| 广告号名单 | 每天推回 (`adList.pushHour` / `adList.autoPush`) | 默认 23 点把本地新增推回仓；token 读 `adList.tokenPath` 或 `~/.dsh-home/github-token`；登录/发评论命中名单就禁用 |
 | 收藏夹 | 默认收藏夹 id (`favorite.folderId`) | 留空 = 第一个夹子 |
 | 收藏夹 | 新建 / 读取 / 改名 / 删除 | 网页端操作收藏夹（不用 App） |
 
