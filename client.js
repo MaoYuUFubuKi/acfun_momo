@@ -1079,6 +1079,12 @@ window.__ModuleLoader__.load({
             value: settings.watch?.maxWaitMinutes,
             onChange: (v) => update('watch.maxWaitMinutes', Math.max(1, Number(v) || 120)),
           }),
+          h(Field, {
+            label: '每轮空闲看几条稿件',
+            type: 'number',
+            value: settings.watch?.idlePickCount,
+            onChange: (v) => update('watch.idlePickCount', Math.max(1, Number(v) || 3)),
+          }),
           h('div', { style: { fontWeight: 600, margin: '14px 0 6px' } }, '白天提醒'),
           h('div', { style: { marginBottom: 10 } },
             h(Toggle, {

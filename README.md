@@ -122,6 +122,7 @@
 | 消息监听 | 间隔 (`watch.intervalSec`) | 秒，至少 60（当前 60） |
 | 消息监听 | 评论攒几条才推 (`watch.commentBatch`) | 代码默认 5（当前 1 = 每条即推） |
 | 消息监听 | 消息最多攒多少分钟 (`watch.maxWaitMinutes`) | 默认 120 |
+| 消息监听 | 每轮空闲看几条稿件 (`watch.idlePickCount`) | 默认 3；写进空闲唤醒的提示里（自定义提醒文案也会带上这一句） |
 | 消息监听 | 白天提醒 `watch.day` | `enabled` / `startHour` / `endHour` / `idleMinutes` / `prompt`；默认 8–20 点、240 分钟一次 |
 | 消息监听 | 晚上提醒 `watch.night` | 同上；默认 20–8 点（跨午夜）、60 分钟一次；晚上 token 便宜可以调短 |
 | 消息监听 | 立刻查一次 / 刷新状态 | 按钮 |

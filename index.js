@@ -6409,6 +6409,7 @@ export function apply(ctx, config) {
       }
       const idleRule = pickIdleRule()
       const idleMs = idleRule ? idleRule.minutes * 60_000 : Infinity
+      const idlePickN = Math.max(1, Number(cfg.idlePickCount) || 3)
       const commentWaitDue = b.count > 0 && now - b.lastPushAt >= batchMs
       const idleDue = b.count === 0 && !!idleRule && now - b.lastPushAt >= idleMs
       if (b.count >= batchN || commentWaitDue || idleDue) {
@@ -6420,7 +6421,10 @@ export function apply(ctx, config) {
           if (ev && ev.prompt) prompt = String(ev.prompt).replaceAll('{{count}}', String(b.count)).replaceAll('{{details}}', details)
           b = { items: [], count: 0, lastPushAt: now }
         } else if (idleRule) {
-          prompt = idleRule.prompt || ('《流程.md》提示：已经 ' + idleRule.minutes + ' 分钟没收到新评论了，别空转。从 A 站首页和排行榜日榜（rank/list/?cid=-1&pcid=-1&range=DAY）翻翻视频和文章，挑几条评论、投点蕉。')
+          const idlePickLine = '（这轮空闲看 ' + idlePickN + ' 条稿件，从 A 站首页和排行榜日榜翻视频和文章）'
+          prompt = idleRule.prompt
+            ? idleRule.prompt + '\n' + idlePickLine
+            : '《流程.md》提示：已经 ' + idleRule.minutes + ' 分钟没收到新评论了，别空转。从 A 站首页和排行榜日榜（rank/list/?cid=-1&pcid=-1&range=DAY）翻翻视频和文章，挑 ' + idlePickN + ' 条稿件看看、评论、投点蕉。'
           b = { items: [], count: 0, lastPushAt: now }
         }
       }
