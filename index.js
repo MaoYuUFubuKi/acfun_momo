@@ -3782,7 +3782,7 @@ export function apply(ctx, config) {
       'watch（任务中心→看视频25分钟→排行榜第一条→播放，并启动后台每分钟 KEYCODE_WAKEUP 防息屏，' +
       'minutes 默认 30，任务要 25 分钟所以别少于 25）、post（发现→铅笔→输入→发布，**会真的发出去**）、watchBangumi（看番剧任务挂时长）、watchLive（看直播任务挂时长）、openFavorites/newFolder/delFolder（收藏夹增删，在 App 里）、screenshot、back、discard（发动态的草稿弹窗选不保存）。' +
       '截图路径会返回，用 read_image 看。' +
-      '除了 status / sleep / watch / watchBangumi / watchLive，其他动作做完会自动息屏。',
+      '默认做完不自动息屏（配置 mobile.autoSleep=true 时，除 status / sleep / watch / watchBangumi / watchLive 外做完会自动息屏）；要息屏用 action=sleep。',
     parameters: {
       type: 'object',
       properties: {
@@ -4074,7 +4074,8 @@ export function apply(ctx, config) {
         return failed({ error: `不认识的动作：${action}` })
         } finally {
           // 2026-12-27：手机用完了自动息屏，别让屏幕一直亮着
-          if (!keepAwake) {
+          // 2026-12-31：改成默认关（做任务时一步步锁屏解锁太烦），要的话在配置里开 mobile.autoSleep
+          if (!keepAwake && getSettings().mobile?.autoSleep === true) {
             try { await mobile.screenOff() } catch {}
           }
         }

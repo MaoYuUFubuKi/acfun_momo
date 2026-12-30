@@ -118,6 +118,7 @@
 | 巡逻 | 排行榜候选权重 (`patrol.rankWeights`) | `article` / `video`，默认文章 0.8、视频 0.2；按名额比例取候选 |
 | 巡逻 | 巡逻状态文件 (`patrol.statePath`) | 相对插件目录 |
 | 手机 | 连接方式 / 无线地址 | USB 或无线 adb；点「连接手机」写入 `mobile.deviceSerial` |
+| 手机 | 动作做完自动息屏 (`mobile.autoSleep`) | 默认 `false`（不自动锁屏）；`true` 时除挂机类外每个动作做完发 `KEYCODE_SLEEP` |
 | 消息监听 | 开启监听 (`watch.enabled`) | 开关 |
 | 消息监听 | 间隔 (`watch.intervalSec`) | 秒，至少 60（当前 60） |
 | 消息监听 | 评论攒几条才推 (`watch.commentBatch`) | 代码默认 5（当前 1 = 每条即推） |
