@@ -127,8 +127,10 @@
 | 消息监听 | 白天提醒 `watch.day` | `enabled` / `startHour` / `endHour` / `idleMinutes` / `prompt`；默认 8–20 点、240 分钟一次 |
 | 消息监听 | 晚上提醒 `watch.night` | 同上；默认 20–8 点（跨午夜）、60 分钟一次；晚上 token 便宜可以调短 |
 | 消息监听 | 立刻查一次 / 刷新状态 | 按钮 |
-| 自动举报 | 开启自动举报 (`report.auto`) | 默认开；后台每 `report.intervalMinutes` 分钟扫一遍动态区，举报广告动态和评论区广告 |
-| 自动举报 | 定时扫广告 (`report.intervalMinutes` / `report.pages` / `report.count` / `report.scanComments`) | 默认 30 分钟、2 页 × 20 条、顺带扫评论区；已举报过记在 `data/reported-spam.json` |
+| 自动举报 | 开启自动举报 (`report.auto`) | 默认开；后台扫：动态区 + 关注动态 + 它们的评论区 + 文章榜/视频榜评论区 |
+| 自动举报 | 定时 (`report.nightIntervalMinutes` / `report.dayIntervalMinutes`) | 0–4 点每 10 分钟一次，4–24 点每 60 分钟一次 |
+| 自动举报 | 范围 (`report.pages` / `report.count` / `report.feedsLimit` / `report.rankLimit` / `report.commentMax`) | 动态区 1 页 × 20 条、关注动态 10 条、文章榜/视频榜各 10 条，每条内容评论最多扫 60 条 |
+| 自动举报 | 顺带扫评论区 (`report.scanComments`) | 默认开；已举报过记在 `data/reported-spam.json` |
 | 收藏夹 | 默认收藏夹 id (`favorite.folderId`) | 留空 = 第一个夹子 |
 | 收藏夹 | 新建 / 读取 / 改名 / 删除 | 网页端操作收藏夹（不用 App） |
 

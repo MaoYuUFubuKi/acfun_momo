@@ -19,7 +19,7 @@ import { createLogin } from './lib/login.js'
 import { createDb } from './lib/db.js'
 import { ensureChrome, chromeDiag } from './lib/chrome.js'
 import { observeOnce } from './lib/observe.js'
-import { isSpam, reportSpamMoment, reportSpamInMomentComments } from './lib/spam.js'
+import { isSpam, reportSpamMoment, reportSpamInMomentComments, reportSpamInContentComments } from './lib/spam.js'
 import { patrolOnce } from './lib/patrol.js'
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync, existsSync, unlinkSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, resolve as resolvePath } from 'node:path'
@@ -6081,13 +6081,15 @@ export function apply(ctx, config) {
     },
   })
 
-  // 扫动态区（动态本身 + 评论区）的广告；acfun_report 工具和后台自动都用这个
-  async function scanSpam({ pages = 2, count = 20, dryRun = false, scanComments = true } = {}, signal) {
+  // 扫广告：动态区（发现广场）+ 关注动态 + 它们的评论区 + 文章榜/视频榜评论区；acfun_report 工具和后台自动都用这个
+  async function scanSpam({ pages = 2, count = 20, dryRun = false, scanComments = true, feedsLimit = 0, rankLimit = 0, commentMax = 60 } = {}, signal) {
     let pcursor = ''
     let scanned = 0
     const items = []
     let reported = 0
     const wait = (ms) => new Promise((res) => setTimeout(res, ms))
+
+    // 1) 发现广场（动态区）
     for (let p = 0; p < pages; p++) {
       const r = await client.squareFeed({ pcursor, count }, signal)
       const list = r.items || []
@@ -6110,7 +6112,7 @@ export function apply(ctx, config) {
         // 评论区里的广告也扫（动态有评论时才翻）；广告动态下 IP 属香港的回复也当广告号一起报
         if (!dryRun && scanComments && (it.commentCount ?? 0) > 0) {
           try {
-            reported += await reportSpamInMomentComments(client, it.id, signal, { max: 60, adMoment })
+            reported += await reportSpamInMomentComments(client, it.id, signal, { max: commentMax, adMoment })
           } catch (e) {
             client.log('🚩 评论举报失败 ' + it.id + '：' + e.message)
           }
@@ -6119,13 +6121,61 @@ export function apply(ctx, config) {
       if (!r.pcursor) break
       pcursor = r.pcursor
     }
+
+    // 2) 关注动态（关注的人的动态）及其评论区
+    if (!dryRun && feedsLimit > 0) {
+      try {
+        const f = await client.feeds({ tab: 'moment', limit: feedsLimit }, signal)
+        for (const it of (f.items || [])) {
+          if (!it.id) continue
+          const adMoment = isSpam(it.title || '')
+          if (adMoment) {
+            try {
+              const done = await reportSpamMoment(client, { id: it.id, userId: it.userId }, signal)
+              if (done.reported) reported++
+            } catch (e) {
+              client.log('🚩 关注动态举报失败 ' + it.id + '：' + e.message)
+            }
+            await wait(500)
+          }
+          if (scanComments && (it.commentCount ?? 0) > 0) {
+            try {
+              reported += await reportSpamInMomentComments(client, it.id, signal, { max: commentMax, adMoment })
+            } catch (e) {
+              client.log('🚩 关注动态评论举报失败 ' + it.id + '：' + e.message)
+            }
+          }
+        }
+      } catch (e) {
+        client.log('🚩 扫关注动态失败：' + e.message)
+      }
+    }
+
+    // 3) 文章榜 / 视频榜 评论区
+    if (!dryRun && rankLimit > 0) {
+      for (const [channelId, sourceType, name] of [['63', 3, '文章榜'], ['0', 1, '视频榜']]) {
+        try {
+          const list = await client.rank({ channelId, period: 'DAY', limit: rankLimit }, signal)
+          for (const it of list) {
+            try {
+              reported += await reportSpamInContentComments(client, it.id, sourceType, signal, { max: commentMax })
+            } catch (e) {
+              client.log('🚩 ' + name + '评论举报失败 ' + it.id + '：' + e.message)
+            }
+          }
+        } catch (e) {
+          client.log('🚩 扫' + name + '失败：' + e.message)
+        }
+      }
+    }
+
     if (reported > 0) client.log('🚩 发现广场举报广告 ' + reported + ' 条')
     return { scanned, matched: items.length, reported, items }
   }
 
   register({
     name: 'acfun_report',
-    description: '发现广场广告/色情动态自动举报：扫动态区 feed，匹配广告关键词的调 /rest/pc-direct/exposures/spam（罪名=广告），顺带扫每条动态的评论区（含楼中楼）广告评论。已举报过的记在 data/reported-spam.json，不重复报。dryRun=true 只列不报。后台还会按 report.auto / report.intervalMinutes 自动扫（默认开、30 分钟一次），不用手动调。',
+    description: '自动举报广告：扫动态区（发现广场）+ 关注动态 + 它们的评论区（含楼中楼）+ 文章榜/视频榜评论区，匹配广告词的调 /rest/pc-direct/exposures/spam（罪名=广告）；广告动态下 IP 属香港的回复也当广告号一起报。已举报过的记在 data/reported-spam.json，不重复报。dryRun=true 只列不报（只查动态区动态文本）。后台按 report.auto 自动扫：0–4 点每 report.nightIntervalMinutes（默认 10）分钟一次，4–24 点每 report.dayIntervalMinutes（默认 60）分钟一次。',
     parameters: {
       type: 'object',
       properties: {
@@ -6160,7 +6210,16 @@ export function apply(ctx, config) {
       return run(async () => {
         const pages = Math.max(1, Math.min(10, Number(args.pages) || 2))
         const count = Math.max(1, Math.min(50, Number(args.count) || 20))
-        const r = await scanSpam({ pages, count, dryRun: args.dryRun === true, scanComments: args.dryRun !== true }, exec.signal)
+        const rc = getSettings().report || {}
+        const r = await scanSpam({
+          pages,
+          count,
+          dryRun: args.dryRun === true,
+          scanComments: args.dryRun !== true,
+          feedsLimit: args.dryRun === true ? 0 : (Number(rc.feedsLimit) || 10),
+          rankLimit: args.dryRun === true ? 0 : (Number(rc.rankLimit) || 10),
+          commentMax: Number(rc.commentMax) || 60,
+        }, exec.signal)
         return { ok: true, ...r }
       })
     },
@@ -6178,16 +6237,25 @@ export function apply(ctx, config) {
       try {
         const c = getSettings().report || {}
         if (c.auto === false) return
-        const iv = Math.max(5, Number(c.intervalMinutes) || 30) * 60_000
+        // 0–4 点每 10 分钟扫一次，白天（4–24 点）每 1 小时扫一次
+        const h = new Date().getHours()
+        const ns = Math.max(0, Math.min(23, Number(c.nightStartHour ?? 0)))
+        const ne = Math.max(0, Math.min(24, Number(c.nightEndHour ?? 4)))
+        const inNight = ns === ne ? false : ns < ne ? (h >= ns && h < ne) : (h >= ns || h < ne)
+        const mins = inNight ? (Number(c.nightIntervalMinutes) || 10) : (Number(c.dayIntervalMinutes) || 60)
+        const iv = Math.max(1, mins) * 60_000
         if (lastRun && Date.now() - lastRun < iv) return
         lastRun = Date.now()
         writeLast(lastRun)
         const r = await scanSpam({
-          pages: Math.max(1, Math.min(10, Number(c.pages) || 2)),
+          pages: Math.max(1, Math.min(10, Number(c.pages) || 1)),
           count: Math.max(1, Math.min(50, Number(c.count) || 20)),
           scanComments: c.scanComments !== false,
+          feedsLimit: Math.max(0, Number(c.feedsLimit ?? 10)),
+          rankLimit: Math.max(0, Number(c.rankLimit ?? 10)),
+          commentMax: Math.max(1, Number(c.commentMax) || 60),
         })
-        oplogLine('[spam-auto] 扫 ' + r.scanned + ' 条，举报 ' + r.reported + ' 条')
+        oplogLine('[spam-auto] ' + (inNight ? '夜间' : '白天') + '扫：动态区 ' + r.scanned + ' 条，举报 ' + r.reported + ' 条')
       } catch (e) {
         try { client.log('🚩 自动扫广告出错：' + String(e && e.message || e)) } catch {}
       }
