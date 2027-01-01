@@ -3639,7 +3639,8 @@ export function apply(ctx, config) {
   register({
     name: 'acfun_article_read',
     description:
-      '读一篇文章的正文（纯文本，段落用换行分开）。标题、UP、发布时间、正文、页面链接一起给。' +
+      '读一篇文章的正文（纯文本，段落用换行分开）。标题、UP、发布时间、正文、图片直链、页面链接一起给。' +
+      '图片比例过高（imageHeavy=true，图多文少/纯图片稿）的稿件不看；少量图片的再看。' +
       '看完再决定评不评论。' + ACCOUNT_DESC,
     parameters: {
       type: 'object',
@@ -3665,6 +3666,9 @@ export function apply(ctx, config) {
           ageDays: { type: 'number' },
           pageUrl: { type: 'string' },
           body: { type: 'string' },
+          images: { type: 'array', items: { type: 'string' } },
+          imageCount: { type: 'number' },
+          imageHeavy: { type: 'boolean' },
           bodyChars: { type: 'number' },
           truncated: { type: 'boolean' },
           error: { type: 'string' },
@@ -3679,7 +3683,12 @@ export function apply(ctx, config) {
         ]
         if (value.description) out.push(`简介：${value.description}`)
         if (value.pageUrl) out.push(value.pageUrl)
-        out.push('', value.body || '(没读到正文)')
+        if (value.imageHeavy) {
+          out.push(`图片稿：${value.imageCount ?? 0} 张图，文字 ${String(value.body || '').length} 字——图多文少，建议跳过不看`)
+        } else if ((value.imageCount ?? 0) > 0) {
+          out.push(`配图 ${value.imageCount} 张：${(value.images || []).slice(0, 5).join(' ')}`)
+        }
+        out.push('', value.body || (value.imageHeavy ? '(图片稿，没文字)' : '(没读到正文)'))
         if (value.truncated) out.push('', `（共 ${value.bodyChars} 字，已截断）`)
         return text(out.join('\n'))
       },
@@ -3701,6 +3710,9 @@ export function apply(ctx, config) {
           ageDays: data.ageDays ?? -1,
           pageUrl: data.pageUrl || '',
           body: cut ? full.slice(0, limit) : full,
+          images: (data.images || []).slice(0, 30),
+          imageCount: data.imageCount ?? (data.images || []).length,
+          imageHeavy: data.imageHeavy === true,
           bodyChars: full.length,
           truncated: cut,
         }
