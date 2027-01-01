@@ -6,7 +6,7 @@
 
 - **账号 / 登录 / 配置**：`account` 查状态、`login`（扫码/密码/状态/退出）、`signin` 签到、`config` 读写配置
 - **巡逻 / 消息**：`patrol`（自己文章评论 + 关注动态 + 动态区 + 榜单候选，写通知库）、`daily`（签到→巡逻→读手机任务）、`at`、`notify`、`notice_ack`、`watch`（评论数监听，可自动叫醒）、`history`
-- **看内容**：`feeds`（关注动态：视频/文章/动态）、`dynamics`（某人动态列表）、`square`（动态区/发现广场）、`comments`（含完整楼中楼）、`search`、`content_info`（文章带正文、视频带播放地址）、`article_read`（读文章正文纯文本 + 图片直链；`imageHeavy=true` 的图多文少稿不看）、`video_url`（读视频 m3u8 直链，各清晰度含备用线路）、`article_images`、`contribute`、`emotions`、`observe`
+- **看内容**：`feeds`（关注动态：视频/文章/动态）、`dynamics`（某人动态列表）、`square`（动态区/发现广场）、`comments`（含完整楼中楼）、`search`、`content_info`（文章带正文、视频带播放地址）、`article_read`（读文章正文纯文本 + 图片直链；`imageHeavy=true` 的图多文少稿不看（5 张图以内不看比例））、`video_url`（读视频 m3u8 直链，各清晰度含备用线路）、`article_images`、`contribute`、`emotions`、`observe`
 - **评论 / 互动**：`comment`、`comment_delete`、`comment_like`、`like`（视频/文章/动态）、`favorite`、`favorites`、`banana`（投蕉 + 台账）、`follow`、`unfollow`、`follow_back`、`user_list`（关注/粉丝列表）、`badge`（守护徽章数）、`engage`（批量互动）
 - **发内容**：`article_publish`、`article_update`、`article_images`、`video_upload`、`contribute_delete`、`dm`（发私信）、`dm_list`（读私信会话列表）、`dm_read`（读某个会话的最近几条）、`danmaku`（视频弹幕，位置按秒传）、`danmaku_list`（视频弹幕列表，位置毫秒 + 毫秒时间戳）、`moment`（网页端发/删动态，含 visibleForFans、imgs）
 - **举报**：`report`（扫发现广场色情/广告动态，按关键词自动举报，已报过的不重复）
