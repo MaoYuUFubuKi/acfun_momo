@@ -3579,6 +3579,8 @@ export function apply(ctx, config) {
           author: { type: 'string' },
           pageUrl: { type: 'string' },
           body: { type: 'string' },
+          imageCount: { type: 'number' },
+          imageHeavy: { type: 'boolean' },
           videoId: { type: 'number' },
           durationMillis: { type: 'number' },
           playUrls: { type: 'array', items: { type: 'object', additionalProperties: true } },
@@ -3599,6 +3601,8 @@ export function apply(ctx, config) {
           out.push('播放地址：')
           for (const p of value.playUrls) out.push(`  ${p.quality || '?'} ${p.url}`)
         }
+        if (value.imageHeavy) out.push(`图片稿：${value.imageCount ?? 0} 张图——跳过不看（不取正文）`)
+        else if (value.imageCount > 0) out.push(`配图 ${value.imageCount} 张`)
         if (value.body) out.push('', '正文：', value.body)
         return text(out.join('\n'))
       },
@@ -3608,8 +3612,9 @@ export function apply(ctx, config) {
       const sourceType = requireSourceType(args.sourceType)
       return run(async () => {
         const meta = await client.contentMeta(args.sourceId, sourceType, exec.signal)
+        const imageHeavy = meta.imageHeavy === true
         const limit = args.maxChars === 0 ? 0 : Number(args.maxChars ?? 2000)
-        let body = meta.body || ''
+        let body = imageHeavy ? '' : (meta.body || '')
         let truncated = false
         if (limit > 0 && body.length > limit) {
           body = body.slice(0, limit)
@@ -3627,6 +3632,8 @@ export function apply(ctx, config) {
           author: meta.author || '',
           pageUrl: meta.pageUrl || '',
           body: truncated ? `${body}…（正文已截断，用 acfun_article_read 读全文）` : body,
+          imageCount: meta.imageCount ?? 0,
+          imageHeavy,
           videoId: meta.videoId ?? 0,
           durationMillis: meta.durationMillis ?? 0,
           playUrls: meta.playUrls || [],
@@ -3684,11 +3691,14 @@ export function apply(ctx, config) {
         if (value.description) out.push(`简介：${value.description}`)
         if (value.pageUrl) out.push(value.pageUrl)
         if (value.imageHeavy) {
-          out.push(`图片稿：${value.imageCount ?? 0} 张图，文字 ${String(value.body || '').length} 字——图多文少，建议跳过不看`)
-        } else if ((value.imageCount ?? 0) > 0) {
+          out.push(`图片稿：${value.imageCount ?? 0} 张图——跳过不看（不取正文）`)
+          out.push('', '(图片稿，已跳过)')
+          return text(out.join('\n'))
+        }
+        if ((value.imageCount ?? 0) > 0) {
           out.push(`配图 ${value.imageCount} 张：${(value.images || []).slice(0, 5).join(' ')}`)
         }
-        out.push('', value.body || (value.imageHeavy ? '(图片稿，没文字)' : '(没读到正文)'))
+        out.push('', value.body || '(没读到正文)')
         if (value.truncated) out.push('', `（共 ${value.bodyChars} 字，已截断）`)
         return text(out.join('\n'))
       },
@@ -3709,12 +3719,12 @@ export function apply(ctx, config) {
           likeCount: data.likeCount ?? -1,
           ageDays: data.ageDays ?? -1,
           pageUrl: data.pageUrl || '',
-          body: cut ? full.slice(0, limit) : full,
-          images: (data.images || []).slice(0, 30),
+          body: data.imageHeavy ? '' : (cut ? full.slice(0, limit) : full),
+          images: data.imageHeavy ? [] : (data.images || []).slice(0, 30),
           imageCount: data.imageCount ?? (data.images || []).length,
           imageHeavy: data.imageHeavy === true,
-          bodyChars: full.length,
-          truncated: cut,
+          bodyChars: data.imageHeavy ? 0 : full.length,
+          truncated: data.imageHeavy ? false : cut,
         }
       })
     },
