@@ -3601,8 +3601,7 @@ export function apply(ctx, config) {
           out.push('播放地址：')
           for (const p of value.playUrls) out.push(`  ${p.quality || '?'} ${p.url}`)
         }
-        if (value.imageHeavy) out.push(`图片稿：${value.imageCount ?? 0} 张图——跳过不看（不取正文）`)
-        else if (value.imageCount > 0) out.push(`配图 ${value.imageCount} 张`)
+        if (!value.imageHeavy && value.imageCount > 0) out.push(`配图 ${value.imageCount} 张`)
         if (value.body) out.push('', '正文：', value.body)
         return text(out.join('\n'))
       },
@@ -3613,6 +3612,9 @@ export function apply(ctx, config) {
       return run(async () => {
         const meta = await client.contentMeta(args.sourceId, sourceType, exec.signal)
         const imageHeavy = meta.imageHeavy === true
+        if (imageHeavy) {
+          try { oplogLine('[图片稿跳过] ac' + args.sourceId + ' ' + String(meta.title || '').slice(0, 30) + ' ' + (meta.imageCount || 0) + '图/' + (meta.body || '').length + '字') } catch {}
+        }
         const limit = args.maxChars === 0 ? 0 : Number(args.maxChars ?? 2000)
         let body = imageHeavy ? '' : (meta.body || '')
         let truncated = false
@@ -3690,11 +3692,7 @@ export function apply(ctx, config) {
         ]
         if (value.description) out.push(`简介：${value.description}`)
         if (value.pageUrl) out.push(value.pageUrl)
-        if (value.imageHeavy) {
-          out.push(`图片稿：${value.imageCount ?? 0} 张图——跳过不看（不取正文）`)
-          out.push('', '(图片稿，已跳过)')
-          return text(out.join('\n'))
-        }
+        if (value.imageHeavy) return text(out.join('\n'))
         if ((value.imageCount ?? 0) > 0) {
           out.push(`配图 ${value.imageCount} 张：${(value.images || []).slice(0, 5).join(' ')}`)
         }
@@ -3706,6 +3704,9 @@ export function apply(ctx, config) {
     async execute(args, exec) {
       return run(async () => {
         const data = await client.articleBody(args.articleId, exec.signal)
+        if (data.imageHeavy === true) {
+          try { oplogLine('[图片稿跳过] ac' + args.articleId + ' ' + String(data.title || '').slice(0, 30) + ' ' + (data.imageCount || 0) + '图/' + (data.body || '').length + '字') } catch {}
+        }
         const limit = Number(args.maxChars ?? 8000)
         const full = data.body || ''
         const cut = limit > 0 && full.length > limit
