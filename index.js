@@ -1544,7 +1544,8 @@ export function apply(ctx, config) {
     name: 'acfun_comment',
     description:
       '在 A 站发评论或回复某个楼层。工具自己会：查这个楼层本号是否已回过（防重复）、' +
-      '查内容发布是否超过配置的防挖坟天数（comment.maxAgeDays）、两条评论之间至少隔配置的间隔（comment.minGapSeconds）、发完回读确认。' +
+      '查内容发布是否超过配置的防挖坟天数（comment.maxAgeDays）、两条评论之间至少隔配置的间隔（comment.minGapSeconds）、' +
+      '评论里贴代码直接拒绝（会被风控吞）、发完回读确认。' +
       '回复时传 commentId；发根评论不传 commentId 或传 root。' +
       SOURCE_TYPE_DESC +
       ACCOUNT_DESC,
