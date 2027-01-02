@@ -5447,13 +5447,14 @@ export function apply(ctx, config) {
     name: 'acfun_video_upload',
     description:
       '网页投稿视频：打开 upload-video，用 CDP 拦文件选择框上传本地视频，填标题/简介，' +
-      'publish=true 才点发布（会真投稿、重新审核）。视频要放在本机可读路径。封面/分区/标签暂不自动填。',
+      '可传 category（「动画/虚拟偶像」这种一二级分区），publish=true 才点发布（会真投稿、重新审核）。视频要放在本机可读路径。封面/标签暂不自动填。',
     parameters: {
       type: 'object',
       properties: {
         videoPath: { type: 'string', description: '本地视频绝对路径' },
         title: { type: 'string', description: '标题' },
         desc: { type: 'string', description: '简介' },
+        category: { type: 'string', description: '分区，如「动画/虚拟偶像」「生活/美食」' },
         publish: { type: 'boolean', description: 'true 才点发布，默认 false 只上传填表' },
       },
       required: ['videoPath'],
@@ -5487,6 +5488,7 @@ export function apply(ctx, config) {
           videoPath: args.videoPath,
           title: args.title,
           desc: args.desc,
+          category: args.category,
           publish: args.publish === true,
         })
         client.log(`🎬 投稿视频：${r.stage.join(',')}${r.published ? '（已发布）' : ''}`)
